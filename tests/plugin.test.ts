@@ -1776,6 +1776,55 @@ describe('auto-pwa harness wiring (ctx.jobs / guard / token-meter)', () => {
     }
   })
 
+  it('PWA_MEMORY_ARM 切换注入内容：off 无状态 / full 全量日记 / on 折叠摘要', async () => {
+    const h = harnessCtx()
+    h.fireAgentCreated('sess-arm')
+    const provider = (): string => {
+      const c = h.contexts.find((x) => x.name === 'auto-pwa:state')!
+      return typeof c.text === 'function' ? c.text() : c.text
+    }
+    const root = mkdtempSync(join(tmpdir(), 'dsh-pwa-arm-'))
+    const prev = process.env.PWA_MEMORY_ARM
+    try {
+      __resetActiveAnalysisRoot()
+      const iterations = join(root, 'iterations')
+      mkdirSync(join(iterations, 'iter-002'), { recursive: true })
+      writeFileSync(
+        join(iterations, 'SUMMARY.jsonl'),
+        [
+          JSON.stringify({ iter: 1, kind: 'added', title: '加 phi(1680)', nll: -100 }),
+          JSON.stringify({ iter: 2, kind: 'added', title: '加 phi(2170)', nll: -200, conclusion: '高端补齐' }),
+        ].join('\n') + '\n',
+      )
+      await run(h, 'auto_pwa_history', { iterationsRoot: iterations }, { agent: { id: 'sess-arm' } })
+      // 真实 harness 会发 tool/call 事件，插件据此把 root 按 session 归档（摘要注入的前提）
+      h.fireSessionEvent(
+        { id: 'sess-arm' },
+        { type: 'tool/call', data: { name: 'auto_pwa_history', arguments: { iterationsRoot: iterations } } },
+      )
+
+      process.env.PWA_MEMORY_ARM = 'on'
+      expect(provider()).toContain('ΔNLL 比对基线')
+      expect(provider()).not.toContain('全量日记')
+
+      process.env.PWA_MEMORY_ARM = 'full'
+      expect(provider()).toContain('全量日记')
+      expect(provider()).toContain('加 phi(2170)')
+      // full 臂不做折叠 → 没有"基线"那句结构化的判断
+      expect(provider()).not.toContain('ΔNLL 比对基线')
+
+      process.env.PWA_MEMORY_ARM = 'off'
+      const off = provider()
+      expect(off).not.toContain('ΔNLL 比对基线')
+      expect(off).not.toContain('全量日记')
+      expect(off).not.toContain('加 phi(2170)')
+    } finally {
+      if (prev === undefined) delete process.env.PWA_MEMORY_ARM
+      else process.env.PWA_MEMORY_ARM = prev
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it('auto_pwa_note attempts 写进 ATTEMPTS.jsonl（与决策账本分开）', async () => {
     const h = harnessCtx()
     const dir = mkdtempSync(join(tmpdir(), 'dsh-pwa-note-attempts-'))

@@ -93,6 +93,7 @@ import { modelBaselineFold, naiveAnswers,
 import { buildStateDigest, type DigestLoopState } from '../src/state-digest.js'
 import { excerpt, matchName, nameVariants } from '../src/name-key.js'
 import { AttemptLog, needsEvaluation, summarizeAttempts } from '../src/attempt-log.js'
+import { memoryArmFromEnv, renderDiaryText } from '../src/memory-arm.js'
 import { diffEvaluate, qualityOf, type EvaluateDoc } from '../src/eval-diff.js'
 import { spawnSync } from 'node:child_process'
 import type {
@@ -1078,6 +1079,15 @@ function stateDigestText(agentId?: string): string {
         noise = { iter: m === null ? 0 : Number(m[1]), nRuns: nlls.length, spread: Math.max(...nlls) - Math.min(...nlls) }
       }
       break
+    }
+    // **E6 记忆档位**（`PWA_MEMORY_ARM`）：
+    //   on（默认）= 折叠摘要；full = 全量日记；off = 只留拓扑提醒（无状态）
+    // `off` 不等于"无记忆"——history/git_log 仍可用，模型可以自己翻（那正是要测的）。
+    const arm = memoryArmFromEnv()
+    if (arm === 'off') return topology ?? ''
+    if (arm === 'full') {
+      const full = renderDiaryText(records)
+      return [topology, full].filter((x): x is string => x !== undefined && x !== '').join('\n\n')
     }
     const digest = buildStateDigest({
       analysisRoot: root,
