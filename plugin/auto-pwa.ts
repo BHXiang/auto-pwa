@@ -92,7 +92,8 @@ import { modelBaselineFold, naiveAnswers,
 } from '../src/memory-fold.js'
 import { buildStateDigest, type DigestLoopState } from '../src/state-digest.js'
 import { excerpt, matchName, nameVariants } from '../src/name-key.js'
-import { AttemptLog } from '../src/attempt-log.js'
+import { AttemptLog, needsEvaluation, summarizeAttempts } from '../src/attempt-log.js'
+import { diffEvaluate, qualityOf, type EvaluateDoc } from '../src/eval-diff.js'
 import { spawnSync } from 'node:child_process'
 import type {
   InitialConfigResult,
@@ -267,6 +268,20 @@ function renderInitReview(spec: InitialConfigSpec, r: InitialConfigResult): stri
  * Resolution happens at call time, so creating the file at the returned path
  * fixes an already-loaded plugin process without a restart.
  */
+/**
+ * 读 `results/evaluate/evaluate.json`；不存在或坏掉都返回 undefined
+ * （"没看过"与"看过但没变化"必须能区分，所以不返回空对象）。
+ */
+function readEvaluateDoc(path: string): EvaluateDoc | undefined {
+  try {
+    if (!existsSync(path)) return undefined
+    const doc = JSON.parse(readFileSync(path, 'utf8')) as EvaluateDoc
+    return doc.distributions !== undefined ? doc : undefined
+  } catch {
+    return undefined
+  }
+}
+
 function bundledScriptPath(name: string): string {
   const candidates = [
     new URL(`../scripts/${name}`, import.meta.url).pathname, // plugin/ or lib/plugin/
@@ -3282,6 +3297,7 @@ export function apply(ctx: Context) {
             fitDir: { type: 'string', description: '拟合目录（便于回查）' },
             costSec: { type: 'number', description: '这次尝试花掉的拟合秒数' },
             baselineChanged: { type: 'boolean', description: 'true = 基线变过之后重测（合理重测），不写则算作"忘了"' },
+            evaluated: { type: 'boolean', description: '是否跑过 evaluate；不写时插件自动探测 fitDir/results/evaluate/evaluate.json，并自动算 affected' },
           },
         },
       },
@@ -3296,6 +3312,7 @@ export function apply(ctx: Context) {
           summaryPath: { type: 'string', required: true },
           records: { type: 'integer', required: true },
           attemptsWritten: { type: 'integer' },
+          attemptNotes: { type: 'array', items: { type: 'string' } },
           gitCommit: { type: 'string', description: '本地 git 记录的提交（B2；PWA_GIT=off 时无）' },
           gitWarning: { type: 'string', description: 'git 记录失败的原因（不阻塞）' },
           error: { type: 'string' },
@@ -3346,6 +3363,7 @@ export function apply(ctx: Context) {
         fitDir?: string
         costSec?: number
         baselineChanged?: boolean
+        evaluated?: boolean
       }[]
     }, exec) {
       const root = iterationsRootOf(args.iterDir)
@@ -3396,7 +3414,16 @@ export function apply(ctx: Context) {
         // 写失败不影响 note 本身——决策已经落账，尝试是增量信息。
         const attemptLog = new AttemptLog(root)
         let attemptsWritten = 0
+        // 基准质量：本轮自己的 evaluate.json（决策轮通常都跑过 evaluate，实测 28/29）。
+        const baseEval = readEvaluateDoc(join(args.iterDir, 'results', 'evaluate', 'evaluate.json'))
         for (const a of args.attempts ?? []) {
+          // `evaluated` 与 `affected` 都**从产物推**，不靠模型自觉写：
+          //   evaluated 显式给了就尊重；没给就探测 fitDir 下有没有 evaluate.json。
+          const curEval = a.fitDir !== undefined ? readEvaluateDoc(join(a.fitDir, 'results', 'evaluate', 'evaluate.json')) : undefined
+          const evaluated = a.evaluated ?? curEval !== undefined
+          const affected =
+            evaluated && curEval !== undefined && baseEval !== undefined ? diffEvaluate(baseEval, curEval) : undefined
+          const quality = curEval !== undefined ? qualityOf(curEval) : undefined
           const ok = attemptLog.append({
             iter: Number(m[1]),
             op: a.op,
@@ -3409,6 +3436,9 @@ export function apply(ctx: Context) {
             ...(a.fitDir !== undefined ? { fitDir: a.fitDir } : {}),
             ...(a.costSec !== undefined ? { costSec: a.costSec } : {}),
             ...(a.baselineChanged !== undefined ? { baselineChanged: a.baselineChanged } : {}),
+            ...(evaluated !== undefined ? { evaluated } : {}),
+            ...(affected !== undefined && affected.length > 0 ? { affected } : {}),
+            ...(quality !== undefined && Object.keys(quality).length > 0 ? { quality } : {}),
           })
           if (ok) attemptsWritten += 1
         }
@@ -3456,6 +3486,17 @@ export function apply(ctx: Context) {
           summaryPath: log.summaryPath,
           records: log.readAll().length,
           ...(attemptsWritten > 0 ? { attemptsWritten } : {}),
+          ...(() => {
+            // 只到 NLL 为止的证据要明说：|ΔNLL| 超阈值却没 evaluate 的尝试。
+            const sum = summarizeAttempts(attemptLog.readAll())
+            if (sum.unevaluatedSignificant === 0) return {}
+            return {
+              attemptNotes: [
+                `${sum.unevaluatedSignificant} 条尝试的 |ΔNLL| 超过阈值但没有 evaluate → 现在只能支撑\"试过、NLL 不显著\"，` +
+                  `不能支撑\"形状变好/变差\"。跑 auto_pwa_evaluate 后重写这条 attempt（fitted 目录已知即可）`,
+              ],
+            }
+          })(),
           ...(gitRec.commit !== undefined ? { gitCommit: gitRec.commit } : {}),
           ...(gitRec.warnings[0] !== undefined ? { gitWarning: gitRec.warnings[0].message } : {}),
         }

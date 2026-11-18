@@ -16,6 +16,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { AffectedDist } from './eval-diff.js'
 
 /** 一次尝试的结果。`diagnostic` = 有数但只是探路（不进最终模型）。 */
 export type AttemptOutcome = 'kept' | 'rejected' | 'failed' | 'diagnostic'
@@ -38,6 +39,18 @@ export interface AttemptRecord {
   fitDir?: string
   /** 这次尝试花掉的拟合时间（秒）。 */
   costSec?: number
+  /**
+   * 是否真跑过 `evaluate`。
+   *
+   * 必须**显式**记录，不能用"affected 字段缺失"来表达："判断过不需要看"和"忘了看"
+   * 对下游是两种完全不同的证据。写 claim 时，只有 `evaluated: true` 才能支撑
+   * "它让某个分布变好了"；`false` 只能支撑"试过、NLL 不显著"。
+   */
+  evaluated?: boolean
+  /** 逐分布的 delta（跑过 evaluate 才有）。由 eval-diff 从两份 evaluate.json 算出。 */
+  affected?: AffectedDist[]
+  /** 该次尝试的全局质量（最差分布 + maxPull + chi2/ndf）。 */
+  quality?: { maxPull?: number; worstChi2Ndf?: number; worstDist?: string }
   /**
    * 是否发生在"基线变化之后"。用来区分两种重测：
    *   忘了（false/缺省） vs 基线变了值得重测（true）。
@@ -105,6 +118,9 @@ function sanitize(r: AttemptRecord): AttemptRecord {
   if (r.fitDir !== undefined) out.fitDir = r.fitDir
   if (typeof r.costSec === 'number' && Number.isFinite(r.costSec)) out.costSec = r.costSec
   if (r.baselineChanged === true) out.baselineChanged = true
+  if (r.evaluated !== undefined) out.evaluated = r.evaluated
+  if (r.affected !== undefined && r.affected.length > 0) out.affected = r.affected
+  if (r.quality !== undefined && Object.keys(r.quality).length > 0) out.quality = r.quality
   return out
 }
 
@@ -124,6 +140,25 @@ export interface AttemptSummary {
   candidates: string[]
   /** 总拟合成本（秒），只统计写了 costSec 的。 */
   costSec: number
+  /**
+   * "值得看但没看"的尝试数：|ΔNLL| 超过阈值却没有 evaluate。
+   * 这是账本的**自我告警**——不是错误，而是"这条证据只到 NLL 为止"。
+   */
+  unevaluatedSignificant: number
+}
+
+/**
+ * 值得做 evaluate 的阈值（|ΔNLL|）。
+ *
+ * 不用正负号：**大幅变差同样有信息量**——"NLL 变差但形状变好"恰恰发生在 ΔNLL > 0 的
+ * 尝试上。若规则写成"明显改善才 evaluate"，这类样本会被系统性筛掉。
+ * 默认 10 是经验值；接入逐分析噪声地板后应替换为地板值。
+ */
+export const EVALUATE_DNLL_FLOOR = 10
+
+/** 这条尝试"值不值得看形状"。`floor` 缺省用 EVALUATE_DNLL_FLOOR。 */
+export function needsEvaluation(deltaNll: number | undefined, floor = EVALUATE_DNLL_FLOOR): boolean {
+  return typeof deltaNll === 'number' && Math.abs(deltaNll) >= floor
 }
 
 export function summarizeAttempts(records: AttemptRecord[]): AttemptSummary {
@@ -131,6 +166,7 @@ export function summarizeAttempts(records: AttemptRecord[]): AttemptSummary {
   const seen = new Set<string>()
   let repeat = 0
   let costSec = 0
+  let unevaluatedSignificant = 0
   const failures: AttemptRecord[] = []
   const candidates: string[] = []
 
@@ -142,6 +178,7 @@ export function summarizeAttempts(records: AttemptRecord[]): AttemptSummary {
     seen.add(key)
     if (r.outcome !== 'kept' && !candidates.includes(r.candidate)) candidates.push(r.candidate)
     if (r.outcome === 'rejected' || r.outcome === 'failed') failures.push(r)
+    if (r.evaluated !== true && needsEvaluation(r.deltaNll)) unevaluatedSignificant += 1
   }
 
   return {
@@ -151,6 +188,7 @@ export function summarizeAttempts(records: AttemptRecord[]): AttemptSummary {
     repeat,
     lastFailures: failures.slice(-3),
     candidates,
+    unevaluatedSignificant,
     costSec,
   }
 }

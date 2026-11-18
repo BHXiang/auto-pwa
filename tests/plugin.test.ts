@@ -1804,8 +1804,60 @@ describe('auto-pwa harness wiring (ctx.jobs / guard / token-meter)', () => {
       const lines = readFileSyncSync(join(dir, 'iterations', 'ATTEMPTS.jsonl'), 'utf8').trim().split('\n')
       expect(lines).toHaveLength(2)
       expect(JSON.parse(lines[0]!)).toMatchObject({ iter: 2, op: 'topology', candidate: '1+3', outcome: 'failed' })
+      // 没跑 evaluate 的尝试必须显式记 evaluated=false（不能靠字段缺失表达）
+      expect(JSON.parse(lines[0]!).evaluated).toBe(false)
       // 决策账本只有一条，尝试账本两条：粒度分开
       expect(readFileSyncSync(join(dir, 'iterations', 'SUMMARY.jsonl'), 'utf8').trim().split('\n')).toHaveLength(1)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('auto_pwa_note 从 fitDir 的 evaluate.json 自动算 evaluated/affected', async () => {
+    const h = harnessCtx()
+    const dir = mkdtempSync(join(tmpdir(), 'dsh-pwa-note-affected-'))
+    try {
+      const iterations = join(dir, 'iterations')
+      const iterDir = join(iterations, 'iter-005')
+      const trialDir = join(iterations, '_trials', 'trial-iter-005-1-K4_2045_-')
+      // 本轮（基准）与 trial 各自的 evaluate.json
+      mkdirSync(join(iterDir, 'results', 'evaluate'), { recursive: true })
+      mkdirSync(join(trialDir, 'results', 'evaluate'), { recursive: true })
+      writeFileSync(
+        join(iterDir, 'results', 'evaluate', 'evaluate.json'),
+        JSON.stringify({ distributions: { m_R_KK: { chi2_ndf: 2.1, max_abs_pull: 5.4 }, m_R_Keta: { chi2_ndf: 1.2, max_abs_pull: 3.1 } } }),
+      )
+      writeFileSync(
+        join(trialDir, 'results', 'evaluate', 'evaluate.json'),
+        JSON.stringify({
+          distributions: { m_R_KK: { chi2_ndf: 1.4, max_abs_pull: 3.2, poisson_deviance_top_bins: [{ center: 2.31 }] }, m_R_Keta: { chi2_ndf: 1.2, max_abs_pull: 3.1 } },
+          worst_distributions: [{ name: 'm_R_KK' }],
+        }),
+      )
+
+      await run(
+        h,
+        'auto_pwa_note',
+        {
+          iterDir,
+          title: '加 K4*(2045)-',
+          kind: 'added',
+          conclusion: '形状变好，NLL −25',
+          attempts: [{ op: 'add', candidate: 'K4*(2045)-', outcome: 'kept', deltaNll: -25.3, fitDir: trialDir }],
+        },
+        { agent: { id: 'sess-e' } },
+      )
+
+      const rec = JSON.parse(readFileSyncSync(join(iterations, 'ATTEMPTS.jsonl'), 'utf8').trim()) as {
+        evaluated?: boolean
+        affected?: { dist: string; dMaxPull?: number; dChi2Ndf?: number }[]
+        quality?: { maxPull?: number; worstDist?: string }
+      }
+      expect(rec.evaluated).toBe(true)
+      // 只有真的变了的分布进 affected，且是"当前 − 基准"
+      expect(rec.affected).toEqual([{ dist: 'm_R_KK', dChi2Ndf: -0.7, dMaxPull: -2.2, worstCenters: [2.31] }])
+      // quality 描述的是**被尝试的模型本身**（trial 的 maxPull 3.2），不是基准
+      expect(rec.quality).toEqual({ maxPull: 3.2, worstChi2Ndf: 1.4, worstDist: 'm_R_KK' })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

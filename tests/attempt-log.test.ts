@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { AttemptLog, renderAttemptsBlock, summarizeAttempts, type AttemptRecord } from '../src/attempt-log.js'
+import { AttemptLog, EVALUATE_DNLL_FLOOR, needsEvaluation, renderAttemptsBlock, summarizeAttempts, type AttemptRecord } from '../src/attempt-log.js'
 import { buildStateDigest } from '../src/state-digest.js'
 
 const rec = (over: Partial<AttemptRecord> & Pick<AttemptRecord, 'iter' | 'op' | 'candidate' | 'outcome'>): AttemptRecord => over
@@ -88,6 +88,46 @@ describe('attempt-log：尝试账本', () => {
     // 全 kept + 无诊断 → 不渲染（不占预算）
     expect(renderAttemptsBlock(summarizeAttempts([rec({ iter: 1, op: 'add', candidate: 'a', outcome: 'kept' })]))).toBe('')
     expect(renderAttemptsBlock(summarizeAttempts([]))).toBe('')
+  })
+
+  it('needsEvaluation 不分正负：大幅**变差**同样值得看', () => {
+    expect(needsEvaluation(-12)).toBe(true)
+    // 关键：ΔNLL > 0（变差）也要看——"NLL 变差但形状变好"只发生在这类尝试上
+    expect(needsEvaluation(12)).toBe(true)
+    expect(needsEvaluation(3)).toBe(false)
+    expect(needsEvaluation(undefined)).toBe(false)
+    expect(needsEvaluation(3, 2)).toBe(true)
+  })
+
+  it('evaluated/affected/quality 往返，且 unevaluatedSignificant 只数"值得看却没看"的', () => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-pwa-attempts-eval-'))
+    try {
+      const log = new AttemptLog(root)
+      log.append(
+        rec({
+          iter: 5,
+          op: 'add',
+          candidate: 'K4*(2045)-',
+          outcome: 'kept',
+          deltaNll: -25.3,
+          evaluated: true,
+          affected: [{ dist: 'm_R_KK', dMaxPull: -0.6, dChi2Ndf: -0.19, worstCenters: [2.31] }],
+          quality: { maxPull: 3.97, worstChi2Ndf: 1.39, worstDist: 'm_R_Keta' },
+        }),
+      )
+      log.append(rec({ iter: 5, op: 'add', candidate: 'X', outcome: 'rejected', deltaNll: 40 })) // 显著但没看
+      log.append(rec({ iter: 5, op: 'add', candidate: 'Y', outcome: 'rejected', deltaNll: 2 })) // 不显著也不必看
+
+      const all = log.readAll()
+      expect(all[0]!.affected?.[0]).toMatchObject({ dist: 'm_R_KK', dMaxPull: -0.6 })
+      expect(all[0]!.quality?.worstDist).toBe('m_R_Keta')
+
+      const s = summarizeAttempts(all)
+      expect(s.unevaluatedSignificant).toBe(1)
+      expect(EVALUATE_DNLL_FLOOR).toBe(10)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('digest 只在给了 attempts 时才多出这一块', () => {

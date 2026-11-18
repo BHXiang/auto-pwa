@@ -42,6 +42,12 @@ description: 'Use when running the PWA iteration loop: iteration folder layout, 
      理由：决策账本只记"决定了什么"，失败轮天然落在账本外（实测 26 轮缺 5 轮，且缺的正是最贵的三轮回）。
      下一轮的摘要会渲染"试过·未成"清单，`history({needle})` 也会把它算进"试过没有"——
      **不写这一项，等于让下一个会话重新踩一次同一个坑**。
+  9c. **`|ΔNLL|` 超过阈值（默认 10，不分正负）就要 `evaluate`**：大幅变差同样有信息量
+     （"NLL 变差但形状变好"只发生在这类尝试上）。给了 `fitDir` 且该目录下已有
+     `results/evaluate/evaluate.json` 时，插件会**自动**把 `evaluated` 与逐分布 delta
+     （`affected`：哪个分布、ΔmaxPull、Δchi2/ndf、变差最多的 bin）写进账本；
+     没跑过 `evaluate` 的会显式记 `evaluated: false`，并在 note 返回里提示
+     ——**"没看"不能当成"没变好"**。
 - 收敛（loop 判定 done）或轮数耗尽 → `update_goal complete`，读 `FINAL-REPORT.md` 给用户总结。
 - `auto_pwa_git_log`：本地历史（哪些轮改了什么、某态何时进入、是否已提交）——"审计 + 复现"的第一入口。
 - `auto_pwa_note` / `auto_pwa_history` 的角色：**审计日志 + 崩溃/中断恢复**（新会话里用 `auto_pwa_history` + `auto_pwa_loop_next` 恢复上下文，含每轮 token 成本）+ 用户阅读（HTML 日记）。决策主通道始终是连续会话上下文。
