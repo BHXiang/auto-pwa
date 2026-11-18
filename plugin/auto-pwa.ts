@@ -92,6 +92,7 @@ import { modelBaselineFold, naiveAnswers,
 } from '../src/memory-fold.js'
 import { buildStateDigest, type DigestLoopState } from '../src/state-digest.js'
 import { excerpt, matchName, nameVariants } from '../src/name-key.js'
+import { AttemptLog } from '../src/attempt-log.js'
 import { spawnSync } from 'node:child_process'
 import type {
   InitialConfigResult,
@@ -3262,6 +3263,28 @@ export function apply(ctx: Context) {
       },
       notes: { type: 'array', items: { type: 'string' }, description: '自由笔记行' },
       includeTokens: { type: 'boolean', description: 'true 时把本轮 token 消耗（上次记账以来的差值）写进记录（token-meter 成本追踪；每轮建议开启）' },
+      attempts: {
+        type: 'array',
+        description:
+          '本轮尝试过但没进模型的候选（trial / 诊断 / 删除审计 / 跑挂的拟合）→ 写 iterations/ATTEMPTS.jsonl。' +
+          '与决策账本分开：失败轮不进 SUMMARY，但死路知识必须从这里来。outcome=kept 只在该候选进了模型时才写',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            op: { type: 'string', required: true, description: '动作：add / remove / float / topology / lineshape / refit' },
+            candidate: { type: 'string', required: true, description: '被试探的对象（共振态名 / 拓扑 id / 参数名）' },
+            outcome: { type: 'string', required: true, enum: ['kept', 'rejected', 'failed', 'diagnostic'] as const, description: 'kept=进了模型；rejected=有数但被统计拒绝；failed=没跑出数；diagnostic=探路' },
+            intermediate: { type: 'string', description: '挂在哪条链/哪个中间态（如 R_KK）' },
+            reason: { type: 'string', description: '为什么（一行）；failed 写错误摘要' },
+            nll: { type: 'number' },
+            deltaNll: { type: 'number' },
+            fitDir: { type: 'string', description: '拟合目录（便于回查）' },
+            costSec: { type: 'number', description: '这次尝试花掉的拟合秒数' },
+            baselineChanged: { type: 'boolean', description: 'true = 基线变过之后重测（合理重测），不写则算作"忘了"' },
+          },
+        },
+      },
     },
     output: {
       schema: {
@@ -3272,6 +3295,7 @@ export function apply(ctx: Context) {
           iter: { type: 'integer', required: true },
           summaryPath: { type: 'string', required: true },
           records: { type: 'integer', required: true },
+          attemptsWritten: { type: 'integer' },
           gitCommit: { type: 'string', description: '本地 git 记录的提交（B2；PWA_GIT=off 时无）' },
           gitWarning: { type: 'string', description: 'git 记录失败的原因（不阻塞）' },
           error: { type: 'string' },
@@ -3305,6 +3329,24 @@ export function apply(ctx: Context) {
       notes?: string[]
       /** 记入本轮 token 消耗（token-meter：上次记账以来的差值）。 */
       includeTokens?: boolean
+      /**
+       * 本轮**尝试过但没进模型**的候选（trial / 诊断 / 删除审计 / 跑挂的拟合）。
+       * 写进 `iterations/ATTEMPTS.jsonl`，与决策账本分开：
+       * 决策记"决定了什么"，尝试记"试过什么、为什么没成"。失败轮不进决策账本
+       * （实测 P2 的 iter-002/003/004 就没记），而死路知识只能从尝试账本里来。
+       */
+      attempts?: {
+        op: string
+        candidate: string
+        outcome: 'kept' | 'rejected' | 'failed' | 'diagnostic'
+        intermediate?: string
+        reason?: string
+        nll?: number
+        deltaNll?: number
+        fitDir?: string
+        costSec?: number
+        baselineChanged?: boolean
+      }[]
     }, exec) {
       const root = iterationsRootOf(args.iterDir)
       const m = /iter-(\d+)/.exec(args.iterDir)
@@ -3350,6 +3392,26 @@ export function apply(ctx: Context) {
       }
       try {
         log.append(record)
+        // 尝试账本：与决策账本分文件（见 src/attempt-log.ts 顶部"为什么不能合并"）。
+        // 写失败不影响 note 本身——决策已经落账，尝试是增量信息。
+        const attemptLog = new AttemptLog(root)
+        let attemptsWritten = 0
+        for (const a of args.attempts ?? []) {
+          const ok = attemptLog.append({
+            iter: Number(m[1]),
+            op: a.op,
+            candidate: a.candidate,
+            outcome: a.outcome,
+            ...(a.intermediate !== undefined ? { intermediate: a.intermediate } : {}),
+            ...(a.reason !== undefined ? { reason: a.reason } : {}),
+            ...(a.nll !== undefined ? { nll: a.nll } : {}),
+            ...(a.deltaNll !== undefined ? { deltaNll: a.deltaNll } : {}),
+            ...(a.fitDir !== undefined ? { fitDir: a.fitDir } : {}),
+            ...(a.costSec !== undefined ? { costSec: a.costSec } : {}),
+            ...(a.baselineChanged !== undefined ? { baselineChanged: a.baselineChanged } : {}),
+          })
+          if (ok) attemptsWritten += 1
+        }
         // Plan A：note 是预测写入的唯一入口。下一轮
         // loop_next 会用这个 pendingPrediction 自动验证。
         if (args.prediction !== undefined) {
@@ -3393,6 +3455,7 @@ export function apply(ctx: Context) {
           iter: record.iter,
           summaryPath: log.summaryPath,
           records: log.readAll().length,
+          ...(attemptsWritten > 0 ? { attemptsWritten } : {}),
           ...(gitRec.commit !== undefined ? { gitCommit: gitRec.commit } : {}),
           ...(gitRec.warnings[0] !== undefined ? { gitWarning: gitRec.warnings[0].message } : {}),
         }
@@ -3669,6 +3732,23 @@ export function apply(ctx: Context) {
               },
             },
           },
+          attempts: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                iter: { type: 'integer', required: true },
+                op: { type: 'string', required: true },
+                candidate: { type: 'string', required: true },
+                outcome: { type: 'string', required: true },
+                intermediate: { type: 'string' },
+                reason: { type: 'string' },
+                deltaNll: { type: 'number' },
+                baselineChanged: { type: 'boolean' },
+              },
+            },
+          },
           nextIter: { type: 'integer', required: true },
           iterDirs: { type: 'array', required: true, items: { type: 'string' } },
           total: { type: 'integer', required: true },
@@ -3702,6 +3782,16 @@ export function apply(ctx: Context) {
         },
       },
       render: (args, value: {
+        attempts?: {
+          iter: number
+          op: string
+          candidate: string
+          outcome: string
+          intermediate?: string
+          reason?: string
+          deltaNll?: number
+          baselineChanged?: boolean
+        }[]
         records: {
           iter: number
           title: string
@@ -3748,6 +3838,18 @@ export function apply(ctx: Context) {
           head.push(
             `  已否决/回退（${s.rejected.length}）: ${s.rejected
               .map((r) => `iter-${pad(r.iter)} ${r.label}${r.deltaNll === undefined ? '' : ` ΔNLL=${r.deltaNll > 0 ? '+' : ''}${r.deltaNll.toFixed(1)}`}`)
+              .join('；')}`,
+          )
+        }
+        if (value.attempts !== undefined && value.attempts.length > 0) {
+          head.push(
+            `  试过·未成（${value.attempts.length}）: ${value.attempts
+              .slice(-6)
+              .map((a) => {
+                const d = a.deltaNll === undefined ? '' : ` ΔNLL=${a.deltaNll > 0 ? '+' : ''}${a.deltaNll.toFixed(1)}`
+                const why = a.reason === undefined ? '' : `（${a.reason.slice(0, 30)}）`
+                return `i${a.iter} ${a.candidate} [${a.outcome}]${d}${why}`
+              })
               .join('；')}`,
           )
         }
@@ -3816,6 +3918,19 @@ export function apply(ctx: Context) {
       })
       if (args.limit !== undefined && args.limit > 0) kept = kept.slice(-args.limit)
 
+      // 尝试账本（ATTEMPTS.jsonl）：回答"X 试过没有"时必须连**失败**的尝试一起算，
+      // 否则"试过但没成功"会被答成"没试过" → 重测（这是记忆系统最贵的错误）。
+      const attemptAll = new AttemptLog(args.iterationsRoot).readAll()
+      const attemptView = args.asOf !== undefined ? attemptAll.filter((a) => a.iter <= args.asOf!) : attemptAll
+      const attemptHits = attemptView.filter((a) => {
+        if (args.iter !== undefined && a.iter !== args.iter) return false
+        if (needle !== undefined && needle !== '') {
+          const blob = [a.candidate, a.reason ?? '', a.intermediate ?? ''].join(' ')
+          if (matchName(blob, needle) === undefined) return false
+        }
+        return true
+      })
+
       const fold = modelBaselineFold(view)
       const naive = naiveAnswers(view)
       const bestNllIter = view.reduce<number | undefined>((best, r) => {
@@ -3881,6 +3996,20 @@ export function apply(ctx: Context) {
         }))
       return {
         records,
+        ...(attemptHits.length > 0
+          ? {
+              attempts: attemptHits.slice(0, 20).map((a) => ({
+                iter: a.iter,
+                op: a.op,
+                candidate: a.candidate,
+                outcome: a.outcome,
+                ...(a.intermediate !== undefined ? { intermediate: a.intermediate } : {}),
+                ...(a.reason !== undefined ? { reason: a.reason } : {}),
+                ...(a.deltaNll !== undefined ? { deltaNll: a.deltaNll } : {}),
+                ...(a.baselineChanged === true ? { baselineChanged: true } : {}),
+              })),
+            }
+          : {}),
         nextIter: args.asOf !== undefined ? args.asOf + 1 : log.nextIter(),
         iterDirs: listIterations(args.iterationsRoot),
         total: view.length,

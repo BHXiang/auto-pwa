@@ -37,6 +37,11 @@ description: 'Use when running the PWA iteration loop: iteration folder layout, 
   7. `auto_pwa_loop_next` 判收敛；未收敛 → 改 config 后 `run_fit`（或先 `try_candidates` + `compare` 探索再晋级）。`iter_start` 只用于新 baseline
   8. **假设-预测-验证**：`auto_pwa_note` 可带 `hypothesis`（物理假设）与 `prediction`（结构化可验证预测，如 `{metric: maxPull, threshold: 3, direction: below}` 或 regionPull 指定质量窗）；下一轮 `auto_pwa_loop_next` 评估后**自动验证并返回 🔍 结果**（成立/不成立 + 实际值）——预测被证伪 = 假设错了，换方向；预测成立 = 归因正确，继续深入。
   9. 拟合完成通知后回到 1；`auto_pwa_note` 写审计记录（**includeTokens: true** 记本轮 token 消耗；结论 + hypothesis/prediction/verification + 下一步计划）
+  9b. **`attempts` 必写**：本轮试过但没进模型的候选（trial 被拒、拓扑试错、跑挂/NaN、删除审计）放进
+     `attempts: [{op, candidate, outcome, reason, deltaNll}]`，写进 `iterations/ATTEMPTS.jsonl`。
+     理由：决策账本只记"决定了什么"，失败轮天然落在账本外（实测 26 轮缺 5 轮，且缺的正是最贵的三轮回）。
+     下一轮的摘要会渲染"试过·未成"清单，`history({needle})` 也会把它算进"试过没有"——
+     **不写这一项，等于让下一个会话重新踩一次同一个坑**。
 - 收敛（loop 判定 done）或轮数耗尽 → `update_goal complete`，读 `FINAL-REPORT.md` 给用户总结。
 - `auto_pwa_git_log`：本地历史（哪些轮改了什么、某态何时进入、是否已提交）——"审计 + 复现"的第一入口。
 - `auto_pwa_note` / `auto_pwa_history` 的角色：**审计日志 + 崩溃/中断恢复**（新会话里用 `auto_pwa_history` + `auto_pwa_loop_next` 恢复上下文，含每轮 token 成本）+ 用户阅读（HTML 日记）。决策主通道始终是连续会话上下文。

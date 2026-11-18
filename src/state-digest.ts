@@ -12,6 +12,7 @@
  */
 import { modelBaselineFold, naiveAnswers, parseTouchEvents, type TouchOp } from './memory-fold.js'
 import { normKey as normKeyShared } from './name-key.js'
+import { renderAttemptsBlock, summarizeAttempts, type AttemptRecord } from './attempt-log.js'
 import type { IterationRecord } from './report.js'
 
 export interface DigestLoopState {
@@ -27,6 +28,12 @@ export interface DigestInput {
   loopState?: DigestLoopState
   /** 最近一轮的 run-to-run NLL 极差（"ΔNLL 小于它不可信"），可选。 */
   noise?: { iter: number; nRuns: number; spread: number }
+  /**
+   * 尝试账本（ATTEMPTS.jsonl）。只用来渲染"试过但没结论"那一块：
+   * 决策账本记的是"做了什么决定"，这里记的是"试过什么、为什么没成"。
+   * 不传就不渲染（老分析目录没有这个文件也必须是合法状态）。
+   */
+  attempts?: AttemptRecord[]
   /**
    * 名字级"已触碰的态"索引。**默认开启**（`false` 才关）。
    *
@@ -150,6 +157,10 @@ export function buildStateDigest(input: DigestInput): string {
     if (removed.length > 0) lines.push(`  -= 过（${removed.length}）: ${join(removed)}`)
     // 没有任何事件时不输出这一块（避免给每一轮都塞一句噪音）
     if (added.length === 0 && removed.length === 0) lines.pop()
+  }
+  if (input.attempts !== undefined && input.attempts.length > 0) {
+    const block = renderAttemptsBlock(summarizeAttempts(input.attempts), 220)
+    if (block !== '') lines.push(block)
   }
   if (last.nextPlan !== undefined && last.nextPlan.trim() !== '') lines.push(`上轮计划: ${cut(last.nextPlan, 120)}`)
   lines.push('</system-reminder>')

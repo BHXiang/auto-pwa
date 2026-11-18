@@ -1677,6 +1677,16 @@ describe('auto-pwa harness wiring (ctx.jobs / guard / token-meter)', () => {
       // 旧实现用 slice(0,120)，这里必然是空的
       expect(deepText).toContain('似然多峰')
 
+      // "试过没有"必须连**失败**的尝试一起算（否则会被答成"没试过" → 重测）
+      writeFileSync(
+        join(iterations, 'ATTEMPTS.jsonl'),
+        JSON.stringify({ iter: 10, op: 'add', candidate: 'phi(2170)', outcome: 'failed', reason: 'NaN at threshold' }) + '\n',
+      )
+      const withFailed = (await run(h, 'auto_pwa_history', { iterationsRoot: iterations, needle: 'phi2170' }, {})) as {
+        attempts?: { candidate: string; outcome: string }[]
+      }
+      expect(withFailed.attempts?.map((a) => a.outcome)).toEqual(['failed'])
+
       // 拼写变体：phi_2170 必须命中 config 里的 phi(2170)
       const variant = (await run(h, 'auto_pwa_history', { iterationsRoot: iterations, needle: 'phi_2170' }, {})) as {
         records: { iter: number }[]
@@ -1761,6 +1771,41 @@ describe('auto-pwa harness wiring (ctx.jobs / guard / token-meter)', () => {
       expect((out as { ok: boolean }).ok).toBe(true)
       const summary = JSON.parse(readFileSyncSync(join(dir, 'iterations', 'SUMMARY.jsonl'), 'utf8').trim().split('\n')[0]!)
       expect(summary.tokens).toEqual({ input: 1500, output: 250, cacheRead: 30, cacheWrite: 0 })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('auto_pwa_note attempts 写进 ATTEMPTS.jsonl（与决策账本分开）', async () => {
+    const h = harnessCtx()
+    const dir = mkdtempSync(join(tmpdir(), 'dsh-pwa-note-attempts-'))
+    try {
+      const iterDir = join(dir, 'iterations', 'iter-002')
+      const out = (await run(
+        h,
+        'auto_pwa_note',
+        {
+          iterDir,
+          title: '拓扑 1+3 失败，回退',
+          kind: 'other',
+          conclusion: 'NLL 崩到 +28315',
+          attempts: [
+            { op: 'topology', candidate: '1+3', outcome: 'failed', reason: 'NLL +28315.96', costSec: 37.8 },
+            { op: 'add', candidate: 'K3*(1780)+', outcome: 'rejected', deltaNll: 12 },
+            // 重复的 (op,candidate) 只落一次
+            { op: 'add', candidate: 'K3*(1780)+', outcome: 'rejected' },
+          ],
+        },
+        { agent: { id: 'sess-a' } },
+      )) as { ok: boolean; attemptsWritten?: number }
+      expect(out.ok).toBe(true)
+      expect(out.attemptsWritten).toBe(2)
+
+      const lines = readFileSyncSync(join(dir, 'iterations', 'ATTEMPTS.jsonl'), 'utf8').trim().split('\n')
+      expect(lines).toHaveLength(2)
+      expect(JSON.parse(lines[0]!)).toMatchObject({ iter: 2, op: 'topology', candidate: '1+3', outcome: 'failed' })
+      // 决策账本只有一条，尝试账本两条：粒度分开
+      expect(readFileSyncSync(join(dir, 'iterations', 'SUMMARY.jsonl'), 'utf8').trim().split('\n')).toHaveLength(1)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
