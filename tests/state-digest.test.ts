@@ -53,9 +53,12 @@ describe('buildStateDigest', () => {
     expect(txt).toContain('建议 auto_pwa_note 写结构化 nll')
   })
 
-  it('reports an unknown baseline instead of inventing one', () => {
+  it('falls back to the previous round but labels it as a default', () => {
+    // 旧行为是输出"未知"，但实测 3/3 个盲跑里正确答案就是"上一轮"——
+    // 把正确答案标成未知，模型会去翻文件或干脆猜。兜底 + 显式标注更安全。
     const txt = buildStateDigest({ analysisRoot: '/x', records: [{ iter: 3, kind: 'added', title: '加 K1_1410', nll: -120 }] })
-    expect(txt).toContain('ΔNLL 比对基线: 未知')
+    expect(txt).toContain('ΔNLL 比对基线: iter-003')
+    expect(txt).toContain('默认：上一轮')
     expect(txt).not.toContain('取最新一轮')
   })
 

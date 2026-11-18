@@ -11,6 +11,7 @@
  *   - 纯函数、无 I/O：便于单测，也保证 sync provider 不会抛。
  */
 import { modelBaselineFold, naiveAnswers, parseTouchEvents, type TouchOp } from './memory-fold.js'
+import { normKey as normKeyShared } from './name-key.js'
 import type { IterationRecord } from './report.js'
 
 export interface DigestLoopState {
@@ -66,7 +67,10 @@ export function buildStateDigest(input: DigestInput): string {
       naive.maxIter !== null && naive.maxIter !== fold.baseIter
         ? ` ⚠️ 最后一条记录是 iter-${pad(naive.maxIter)}——"取最新一轮"会答错`
         : ''
-    lines.push(`ΔNLL 比对基线: iter-${pad(fold.baseIter)}（fold rule=${fold.rule ?? 'n/a'}, confidence=${fold.confidence}）${disagree}`)
+    // `default` = 日记里没有任何基线声明，按"上一轮"兜底。必须**显式标注**是兜底，
+    // 否则模型会把它当成一条有证据的结论（实测 3/3 个盲跑都属于这一类）。
+    const how = fold.confidence === 'default' ? '，默认：上一轮，无显式声明' : ''
+    lines.push(`ΔNLL 比对基线: iter-${pad(fold.baseIter)}（fold rule=${fold.rule ?? 'n/a'}, confidence=${fold.confidence}${how}）${disagree}`)
   } else {
     lines.push('ΔNLL 比对基线: 未知（日记里没有基线声明）——先确认基线再比 ΔNLL')
   }
@@ -111,7 +115,7 @@ export function buildStateDigest(input: DigestInput): string {
     // **记法变体要合并**：`K2*_1430` / `K2_1430` / `K2(1430)` 是同一个态的不同写法。
     // 依据：alias 探针实测 driver 会在两种写法间混淆（docs §8.5.1b 的残余错题之一就是它）。
     // 合并后取**最近一次出现的写法**作为显示名，其余写成别名。
-    const normKey = (x: string): string => x.toLowerCase().replace(/[*_()\s]/g, '')
+    const normKey = (x: string): string => normKeyShared(x)
     const groups = new Map<string, { display: string; aliases: Set<string>; op: TouchOp; iter: number }>()
     for (const rec of sorted) {
       for (const e of parseTouchEvents(rec)) {

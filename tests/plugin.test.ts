@@ -624,6 +624,35 @@ Resonances: {}
     expect(rl).toContain('[本地]')
   })
 
+  it('auto_pwa_lookup 在共振态 0 命中时展示低可信度的 PDG 态（未进 Summary Table）', () => {
+    const def = harnessCtx().definitions.find((d) => d.name === 'auto_pwa_lookup') as unknown as {
+      output?: { render?: (a: unknown, v: unknown) => unknown }
+    }
+    const value = {
+      total: 0,
+      hits: [],
+      further: [{ id: 'K(1830)0', pdgid: 'M088', jp: { j: 0, p: -1 }, reason: 'no-summary-mass', hasListings: false }],
+    }
+    const rendered = JSON.stringify(def.output?.render?.({ name: 'K(1830)' }, value) ?? '')
+    expect(rendered).toContain('[低可信度]')
+    expect(rendered).toContain('未进 Summary Table')
+    expect(rendered).toContain('M088')
+    expect(rendered).toContain('reference')
+    expect(rendered).not.toContain('(无命中')
+  })
+
+  it('auto_pwa_lookup 命中常规共振态时仍给出出处行（低可信度区不干扰）', async () => {
+    const def = harnessCtx().definitions.find((d) => d.name === 'auto_pwa_lookup') as unknown as {
+      execute: (a: unknown, e: unknown) => Promise<unknown>
+      output?: { render?: (a: unknown, v: unknown) => unknown }
+    }
+    const out = (await def.execute({ name: 'f2_1270' }, {})) as { further?: unknown[] }
+    expect(out.further).toEqual([])
+    const rendered = JSON.stringify(def.output?.render?.({ name: 'f2_1270' }, out) ?? '')
+    expect(rendered).toContain('PDG 命中')
+    expect(rendered).not.toContain('[低可信度]')
+  })
+
   it('P1：pdg.json 里没有非 PDG 条目（本地态一律在 data/local-states.json）', async () => {
     const { readFileSync } = await import('node:fs')
     const url = new URL('../data/pdg.json', import.meta.url)
@@ -1558,15 +1587,18 @@ describe('auto-pwa harness wiring (ctx.jobs / guard / token-meter)', () => {
       const all = (await run(h, 'auto_pwa_history', { iterationsRoot: iterations }, {})) as {
         records: { iter: number; hypothesis?: string; verification?: { passed: boolean; actual?: number } }[]
         total: number
-        state: { confidence: string; baseIter?: number; naiveAgrees: boolean; rejected: { iter: number }[] }
+        state: { confidence: string; baseIter?: number; naiveAgrees?: boolean; rejected: { iter: number }[] }
       }
       expect(all.records).toHaveLength(3)
       expect(all.total).toBe(3)
       // 这两个字段以前被输出 schema 丢弃 → 新会话看不到"为什么被证伪"
       expect(all.records[0]!.hypothesis).toBe('X2200 吸收 0-+ 区')
       expect(all.records[1]!.verification).toMatchObject({ passed: false, actual: 5.4 })
-      // 没有任何基线声明 → fold 不编答案
-      expect(all.state.confidence).toBe('none')
+      // 没有任何基线声明 → 兜底到"上一轮"，但**必须标注是兜底**（confidence=default）
+      expect(all.state.confidence).toBe('default')
+      expect(all.state.baseIter).toBe(3)
+      // 而且不能反过来误报"取最新一轮会答错"（旧 bug：null === 11 得 false）
+      expect(all.state.naiveAgrees).toBe(true)
 
       const byNeedle = (await run(h, 'auto_pwa_history', { iterationsRoot: iterations, needle: 'X2200' }, {})) as { records: { iter: number }[] }
       expect(byNeedle.records.map((r) => r.iter)).toEqual([1, 2])
@@ -1618,6 +1650,43 @@ describe('auto-pwa harness wiring (ctx.jobs / guard / token-meter)', () => {
       expect(rendered).toContain('比对基线 iter-009')
       expect(rendered).toContain('取最新一轮')
       expect(rendered).toContain('已否决/回退')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('auto_pwa_history：needle 命中必须能在返回文本里看见（BUG-1/3 回归）', async () => {
+    const h = harnessCtx()
+    const root = mkdtempSync(join(tmpdir(), 'dsh-pwa-needle-'))
+    try {
+      const iterations = join(root, 'iterations')
+      mkdirSync(join(iterations, 'iter-011'), { recursive: true })
+      // 实测事故：P3R iter-011 的结论 284 字，"似然多峰"在第 ~230 字
+      const long = `${'收敛确认轮：config 与 iter-010 完全相同，用 10 个全新随机初值重拟。'.repeat(4)}4/10 初值收敛到该极小，其余落在多个局部极小（说明似然多峰）`
+      const diary = [
+        { iter: 10, kind: 'added', title: '加 phi(2170)', nll: -12098.79, changes: ['chain1.R_KK [1-] += phi(2170)'] },
+        { iter: 11, kind: 'converged', title: '收敛确认', nll: -12098.79, conclusion: long },
+      ]
+      writeFileSync(join(iterations, 'SUMMARY.jsonl'), diary.map((r) => JSON.stringify(r)).join('\n') + '\n')
+
+      const def = h.definitions.find((d) => d.name === 'auto_pwa_history')!
+      const render = (def.output as unknown as { render: (a: unknown, v: unknown) => { text: string }[] }).render
+
+      const deep = await run(h, 'auto_pwa_history', { iterationsRoot: iterations, needle: '似然多峰' }, {})
+      const deepText = render({ needle: '似然多峰' }, deep).map((c) => c.text).join('')
+      // 旧实现用 slice(0,120)，这里必然是空的
+      expect(deepText).toContain('似然多峰')
+
+      // 拼写变体：phi_2170 必须命中 config 里的 phi(2170)
+      const variant = (await run(h, 'auto_pwa_history', { iterationsRoot: iterations, needle: 'phi_2170' }, {})) as {
+        records: { iter: number }[]
+      }
+      expect(variant.records.map((r) => r.iter)).toEqual([10])
+
+      // 命中在 changes 里时，正文要给出那一行（changes 默认不渲染）
+      const changeText = render({ needle: 'phi_2170' }, variant).map((c) => c.text).join('')
+      expect(changeText).toContain('变更')
+      expect(changeText).toContain('phi(2170)')
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

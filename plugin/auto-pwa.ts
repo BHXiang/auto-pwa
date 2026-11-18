@@ -29,7 +29,7 @@ import { dbWithLocal } from '../src/local-states.js'
 import { inferAction, reminderInjection, reminderLevelFromEnv } from '../src/reminder-set.js'
 import { engineFingerprint } from '../src/git-log.js'
 import { cValueOf, getParticleInfo } from '../src/particle-info.js'
-import { lookupResonance, lookupC } from '../src/lookup.js'
+import { lookupResonance, lookupC, lookupFurther } from '../src/lookup.js'
 import { decayCheck, hasDecayTo } from '../src/decay-check.js'
 import { analyzeIntermediateJPC } from '../src/intermediate-jpc.js'
 import { explicitJp, filterToLS } from '../src/jpc.js'
@@ -91,6 +91,7 @@ import { modelBaselineFold, naiveAnswers,
   strictDeltaWarning,
 } from '../src/memory-fold.js'
 import { buildStateDigest, type DigestLoopState } from '../src/state-digest.js'
+import { excerpt, findNormalized, nameVariants } from '../src/name-key.js'
 import { spawnSync } from 'node:child_process'
 import type {
   InitialConfigResult,
@@ -1297,10 +1298,34 @@ export function apply(ctx: Context) {
             },
           },
           total: { type: 'integer', required: true },
+          further: {
+            type: 'array',
+            description:
+              'PDG 收录但未进 Summary Table 的态（无平均值；低可信度依据）。mass/width 缺省 = PDG 没给。',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                id: { type: 'string', required: true },
+                pdgid: { type: 'string' },
+                jp: { type: 'object', additionalProperties: false, properties: { j: { type: 'number' }, p: { type: 'integer' } } },
+                mass: { type: 'number' },
+                width: { type: 'number' },
+                reason: { type: 'string', required: true },
+                hasListings: { type: 'boolean' },
+              },
+            },
+          },
         },
       },
-      render: (_args, value: { hits: { id: string; jp: JP; mass: number; width?: number; status?: string; suggestedModel?: string; modelHint?: string; measurements?: { year?: number; publication?: string; value?: number; errorPositive?: number; statError?: number; systError?: number; usedInAverage?: boolean }[] }[]; total: number }) => {
-        if (value.hits.length === 0) return text('(无命中)')
+      render: (_args, value: { hits: { id: string; jp: JP; mass: number; width?: number; status?: string; suggestedModel?: string; modelHint?: string; measurements?: { year?: number; publication?: string; value?: number; errorPositive?: number; statError?: number; systError?: number; usedInAverage?: boolean }[] }[]; total: number; further?: { id: string; pdgid?: string; jp?: JP; mass?: number; width?: number; reason: string; hasListings?: boolean }[] }) => {
+        const integrity = dbIntegrity.ok ? '' : `⚠ ${dbIntegrity.warning}\n`
+        const source = pdgProvider.source === 'pdg-api'
+          ? `PDG API${pdgProvider.edition !== undefined ? ` ${pdgProvider.edition}` : ''}（本地 SQLite）`
+          : pdgProvider.source === 'snapshot-fallback' ? 'pdg.json 快照（API 回退）' : 'pdg.json 快照'
+        const fallback = pdgProvider.warning !== undefined ? `⚠ ${pdgProvider.warning}\n` : ''
+        const further = value.further ?? []
+        if (value.hits.length === 0 && further.length === 0) return text(`${integrity}${fallback}(无命中；来源: ${source})`)
         const lines = value.hits.map((h) => {
           const conv = h.suggestedModel !== undefined ? `\n    惯例: ${h.suggestedModel}${h.modelHint !== undefined ? `（${h.modelHint}）` : ''}（仅提醒，不强制）` : ''
           // 出处必须可见：`[PDG]` 才算官方数据，`[本地]` 是分析自定义/未收录
@@ -1312,12 +1337,21 @@ export function apply(ctx: Context) {
           )
           return ms.length > 0 ? `${base}${conv}\n    单实验测量:\n${ms.join('\n')}` : `${base}${conv}`
         })
-        const integrity = dbIntegrity.ok ? '' : `⚠ ${dbIntegrity.warning}\n`
-        const source = pdgProvider.source === 'pdg-api'
-          ? `PDG API${pdgProvider.edition !== undefined ? ` ${pdgProvider.edition}` : ''}（本地 SQLite）`
-          : pdgProvider.source === 'snapshot-fallback' ? 'pdg.json 快照（API 回退）' : 'pdg.json 快照'
-        const fallback = pdgProvider.warning !== undefined ? `⚠ ${pdgProvider.warning}\n` : ''
-        return text(`${integrity}${fallback}PDG 命中 ${value.total} 条（来源: ${source}；[本地] = 本地登记，非 PDG）:\n${lines.join('\n')}`)
+        // 低可信度区：PDG 列了态但没有 summary 值 → 只能当"存在性"依据。
+        const furtherLines = further.map((f) => {
+          const jp = f.jp !== undefined ? `J^P=${f.jp.j}${f.jp.p > 0 ? '+' : '-'}` : 'J^P=?'
+          const m = f.mass !== undefined ? `${f.mass.toFixed(4)} GeV` : '—'
+          const g = f.width !== undefined ? `${f.width.toFixed(4)} GeV` : '—'
+          const why = f.reason === 'no-summary-mass' ? '未进 Summary Table（无平均值）'
+            : f.reason === 'no-jp' ? 'PDG 未定 J^P'
+              : 'PDG 只登记了名字'
+          return `  [低可信度] ${f.id.padEnd(18)} ${jp.padEnd(8)} m=${m.padEnd(10)} Γ=${g.padEnd(10)} ${why}${f.pdgid !== undefined ? `（PDG ${f.pdgid}）` : ''}${f.hasListings === true ? ' 有单次测量' : ''}`
+        })
+        const head = `PDG 命中 ${value.total} 条（来源: ${source}；[本地] = 本地登记，非 PDG）:`
+        const tail = furtherLines.length === 0
+          ? ''
+          : `\n\nPDG 收录但不可直接当 PDG 依据（低可信度）:\n${furtherLines.join('\n')}\n  用法：可证明"PDG 有这个态"；mass/width 必须取自具体测量并写 reference，J^P 冲突时以测量为准。`
+        return text(`${integrity}${fallback}${head}${lines.length > 0 ? `\n${lines.join('\n')}` : ' （共振态表无命中）'}${tail}`)
       },
     },
     async execute(args: { name?: string; jp?: JP; massRange?: [number, number]; decayTo?: string[] }, exec?: { agent?: { id?: string; sessionId?: string } }) {
@@ -1359,6 +1393,23 @@ export function apply(ctx: Context) {
           }),
           }
         }),
+        // Low-confidence index: PDG-listed, but no summary (J^P, mass) pair.
+        further: lookupFurther(db, {
+          name: args.name,
+          jp: args.jp,
+          massRange: args.massRange,
+          decayTo: args.decayTo,
+        })
+          .slice(0, 12)
+          .map((f) => ({
+            id: f.id,
+            reason: f.reason,
+            ...(f.pdgid !== undefined ? { pdgid: f.pdgid } : {}),
+            ...(f.jp !== undefined ? { jp: f.jp } : {}),
+            ...(f.mass !== undefined ? { mass: f.mass } : {}),
+            ...(f.width !== undefined ? { width: f.width } : {}),
+            ...(f.hasListings !== undefined ? { hasListings: f.hasListings } : {}),
+          })),
       }
     },
   }))
@@ -3526,12 +3577,29 @@ export function apply(ctx: Context) {
       // search
       const needle = args.needle ?? ''
       if (needle === '') return { ok: false, ...base, ...statusBits, error: 'action=search 需要 needle' }
-      const r = gitSearch(analysisDir, needle, file, limit)
+      // pickaxe 是**逐字节**匹配，而同一个态在仓库里有三套写法
+      // （`phi(2170)` / `phi_2170` / `phi2170`）。原来模型必须猜对拼写才能召回：
+      // 实测 `phi2170` 与 `phi_2170` 都返回空，只有 `2170` 命中。
+      // 这里只做机械变形重试（不做语义猜测），并明确告诉调用方用了哪个变体。
+      let r = gitSearch(analysisDir, needle, file, limit)
+      let used = needle
+      if (r.ok && r.stdout.trim() === '') {
+        for (const v of nameVariants(needle)) {
+          if (v === needle) continue
+          const alt = gitSearch(analysisDir, v, file, limit)
+          if (alt.ok && alt.stdout.trim() !== '') {
+            r = alt
+            used = v
+            break
+          }
+        }
+      }
+      const hint = used === needle ? '' : `（按变体 "${used}" 命中；原拼写是 "${needle}"）`
       return {
         ok: r.ok,
         ...base,
         ...statusBits,
-        ...(r.ok ? { text: r.stdout.trim() === '' ? `（没有提交引入/删除含 "${needle}" 的行）` : r.stdout } : { error: r.error }),
+        ...(r.ok ? { text: r.stdout.trim() === '' ? `（没有提交引入/删除含 "${needle}" 或它的写法变体的行）` : `${hint}${r.stdout}` } : { error: r.error }),
       }
     },
   }))
@@ -3613,7 +3681,8 @@ export function apply(ctx: Context) {
               rule: { type: 'string' },
               confidence: { type: 'string', required: true },
               naiveMaxIter: { type: 'integer' },
-              naiveAgrees: { type: 'boolean', required: true },
+              // 省略 = 未知（没有基线信号时不能断言取最新一轮会答错）
+              naiveAgrees: { type: 'boolean' },
               bestNllIter: { type: 'integer' },
               rejected: {
                 type: 'array',
@@ -3639,6 +3708,7 @@ export function apply(ctx: Context) {
           kind: string
           nll?: number
           deltaNll?: number
+          changes?: string[]
           conclusion?: string
           nextPlan?: string
           tokens?: { input: number; output: number }
@@ -3656,20 +3726,22 @@ export function apply(ctx: Context) {
           rule?: string
           confidence: string
           naiveMaxIter?: number
-          naiveAgrees: boolean
+          naiveAgrees?: boolean
           bestNllIter?: number
           rejected: { iter: number; label: string; deltaNll?: number }[]
         }
       }) => {
         const pad = (n: number): string => String(n).padStart(3, '0')
         const asOf = (args as { asOf?: number }).asOf
+        // 有 needle 时按命中点开窗（否则 slice(0,120) 会让命中与看见证据脱钩）
+        const needleArg = (args as { needle?: string }).needle?.trim()
         const head: string[] = [
           `迭代历史（${value.records.length}/${value.total} 轮，下一轮 iter-${pad(value.nextIter)}）` +
             (asOf !== undefined ? ` 〔as-of：只看到 iter-${pad(asOf)} 为止〕` : ''),
         ]
         const s = value.state
         const base = s.baseIter === undefined ? '未知' : `iter-${pad(s.baseIter)}`
-        const disagree = s.naiveAgrees ? '' : ` ⚠️ 最后一条记录是 iter-${pad(s.naiveMaxIter ?? -1)}，"取最新一轮"会答错`
+        const disagree = s.naiveAgrees === false ? ` ⚠️ 最后一条记录是 iter-${pad(s.naiveMaxIter ?? -1)}，"取最新一轮"会答错` : ''
         head.push(`  当前状态（代码 fold，非模型记忆）: ΔNLL 比对基线 ${base}（rule=${s.rule ?? 'n/a'}, confidence=${s.confidence}）${disagree}`)
         if (s.bestNllIter !== undefined) head.push(`  目前 NLL 最低的一轮: iter-${pad(s.bestNllIter)}（≠ 比对基线时不要混用）`)
         if (s.rejected.length > 0) {
@@ -3683,10 +3755,17 @@ export function apply(ctx: Context) {
         const lines = value.records.map((r) => {
           const d = r.deltaNll === undefined ? '' : ` ΔNLL=${r.deltaNll > 0 ? '+' : ''}${r.deltaNll.toFixed(1)}`
           const t = r.tokens ? ` [tokens: ${r.tokens.input}+${r.tokens.output}]` : ''
-          const c = r.conclusion ? ` | 结论: ${r.conclusion.slice(0, 120)}` : ''
-          const p = r.nextPlan ? ` | 下一步: ${r.nextPlan.slice(0, 120)}` : ''
+          const c = r.conclusion ? ` | 结论: ${excerpt(r.conclusion, needleArg, 70, 120)}` : ''
+          const p = r.nextPlan ? ` | 下一步: ${excerpt(r.nextPlan, needleArg, 70, 120)}` : ''
           const rows = [`iter-${pad(r.iter)} ${r.title}${d}${t}${c}${p}`]
-          if (r.hypothesis !== undefined) rows.push(`    ↳ 假设: ${r.hypothesis.slice(0, 140)}`)
+          // changes 不进正文；若 needle 命中变更行必须显示，否则命中了也看不到理由
+          if (needleArg !== undefined && needleArg !== '') {
+            const hitChanges = (r.changes ?? []).filter((x) => findNormalized(x, needleArg) !== undefined)
+            if (hitChanges.length > 0) {
+              rows.push(`    ↳ 变更: ${hitChanges.slice(0, 2).map((x) => excerpt(x, needleArg, 50, 140)).join(' / ')}`)
+            }
+          }
+          if (r.hypothesis !== undefined) rows.push(`    ↳ 假设: ${excerpt(r.hypothesis, needleArg, 70, 140)}`)
           if (r.verification !== undefined) {
             const actual = r.verification.actual === undefined ? 'n/a' : String(r.verification.actual)
             rows.push(`    ↳ 验证: ${r.verification.passed ? '成立' : '不成立'}（actual=${actual}）${r.verification.note.slice(0, 120)}`)
@@ -3730,7 +3809,8 @@ export function apply(ctx: Context) {
         if (!matchesStatus(r)) return false
         if (needle !== undefined && needle !== '') {
           const blob = [r.title, r.conclusion ?? '', r.nextPlan ?? '', r.hypothesis ?? '', r.evidence ?? '', ...(r.changes ?? []), ...(r.warnings ?? []), ...(r.notes ?? [])].join(' ')
-          if (!blob.includes(needle)) return false
+          // 归一化匹配：K1_1410 也要能命中 K(1410)（实测三套写法并存）
+          if (findNormalized(blob, needle) === undefined) return false
         }
         return true
       })
@@ -3809,7 +3889,8 @@ export function apply(ctx: Context) {
           ...(fold.rule !== undefined ? { rule: fold.rule } : {}),
           confidence: fold.confidence,
           ...(naive.maxIter !== null ? { naiveMaxIter: naive.maxIter } : {}),
-          naiveAgrees: naive.maxIter === fold.baseIter,
+          // 三值：两边都有值才判 agree/disagree，否则省略（未知）
+          ...(fold.baseIter !== null && naive.maxIter !== null ? { naiveAgrees: naive.maxIter === fold.baseIter } : {}),
           ...(bestNllIter !== undefined ? { bestNllIter } : {}),
           rejected,
         },

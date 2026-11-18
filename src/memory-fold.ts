@@ -201,7 +201,7 @@ export interface BaselineFold {
   /** 折叠出的当前模型基线；无任何信号时 null。 */
   baseIter: number | null
   rule?: string
-  confidence: 'high' | 'low' | 'none'
+  confidence: 'high' | 'low' | 'default' | 'none'
   steps: BaselineFoldStep[]
   /** 出现过"以 iter-N 为基座"的迭代 → 说明为什么不能用"最后一次 iter-N 提法"。 */
   experimentBases: { iter: number; baseIter: number }[]
@@ -229,7 +229,7 @@ export function modelBaselineFold(records: IterationRecord[], untilIter?: number
   const forwardRefs: { iter: number; ref: number; rule: string }[] = []
   let baseIter: number | null = null
   let rule: string | undefined
-  let confidence: 'high' | 'low' | 'none' = 'none'
+  let confidence: 'high' | 'low' | 'default' | 'none' = 'none'
   let baseSetAt = -1
 
   for (const rec of sorted) {
@@ -260,6 +260,20 @@ export function modelBaselineFold(records: IterationRecord[], untilIter?: number
       steps.push({ iter: rec.iter, rule: r.rule, baseIter: n, confidence: r.confidence })
       break
     }
+  }
+
+  // **兜底先验**：日记里没有任何基线声明时，基线就是"最近一轮"。
+  //
+  // 实测（3/3 个盲跑：blind-P1S / blind-GC6 / blind-P3R）：日记里一次基线声明都没有，
+  // `baseIter` 返回 null，摘要于是每轮打印"未知——先确认基线再比 ΔNLL"，而正确答案
+  // 恰恰就是 naive 的"取最新一轮"。把正确答案标成未知，比给一个带标签的默认值更糟。
+  //
+  // 因此：有信号 → 用信号（high/low）；无信号但有记录 → 最近一轮（default，**必须显式标注**）；
+  // 连记录都没有 → null/none。
+  if (baseIter === null && sorted.length > 0) {
+    baseIter = sorted[sorted.length - 1]!.iter
+    rule = 'default-last'
+    confidence = 'default'
   }
 
   const pendingEdits: BaselineFold['pendingEdits'] = []

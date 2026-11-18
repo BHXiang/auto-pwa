@@ -172,8 +172,11 @@ describe('modelBaselineFold', () => {
   })
 
   it('is the right tool for "state at step k" probes (untilIter)', () => {
-    expect(modelBaselineFold(CHIC2PPETA, 8).baseIter).toBeNull()
-    expect(modelBaselineFold(CHIC2PPETA, 8).confidence).toBe('none')
+    // 前缀（iter<=8）里只有 iter-001 一条记录，且没有基线声明 → 兜底到该前缀的最后一轮
+    // 并标注 default（旧行为返回 null，导致摘要每轮打印"未知"；实测 3/3 个盲跑都踩这个分支）
+    expect(modelBaselineFold(CHIC2PPETA, 8).baseIter).toBe(1)
+    expect(modelBaselineFold(CHIC2PPETA, 8).confidence).toBe('default')
+    expect(modelBaselineFold(CHIC2PPETA, 8).rule).toBe('default-last')
     expect(modelBaselineFold(CHIC2PPETA, 9).baseIter).toBe(9)
     expect(modelBaselineFold(CHIC2PPETA, 12).baseIter).toBe(9)
     // 基线之后出现的触碰事件是"当前模型 = base + pendingEdits"的候选
