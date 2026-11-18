@@ -1,25 +1,30 @@
 #!/usr/bin/env tsx
 /**
- * pool-scan：算每个 `[J,P]` 组的**候选池大小** `N_pool`。
+ * pool-scan：算每个 `[J,P]` 组的**候选池大小**（论文里"少试了多少"的分母）。
  *
- * 为什么需要它：论文想说"AI 少试了多少"，就必须有分母。现在只有分子
- * （`ATTEMPTS` / `_trials` / `iter` 里试过的候选），没有"这个组一共有多少合法候选"。
+ * ## 计数单位是**物理态**，不是电荷条目
  *
- * ⚠️ **DB 里没有夸克含量**（`data/pdg.json` 的字段只有 id/jp/mass/width/decayModes/…），
- * 所以"味道守恒"这条谓词算不出来。于是给两个数：
- *   `N_pool`     = J^P + 在壳窗口 + 有宽度（**上界**，含 D/B/粲偶素等本不该出现的态）
- *   `N_pool_phys`= 上面再剔掉"带粲/底"的态（按名字前缀，见 `FLAVOR_OUTSIDE`）
- * 论文里只能用 `N_pool` 做**上界**分母；真正的分母需要 flavor 谓词（缺口，见 docs）。
+ * PDG 把 $I=1/2$ 的态列成 4 个电荷成员（`+ - 0 ~0`）。但分析里的模型是
+ * **一个物理态一个条目**：电荷由产生顶点的末态决定，共轭道共用同一个 `Resonances`
+ * 定义（质量/宽度天然一致），耦合关系交给 `trans`。所以池子按"族"计。
  *
- * 定义（刻意保守，宁大勿小——分母大了只会让结论更难成立）：
- *   候选池 = 满足以下三条的 PDG 态数
- *     ① J^P 与该组一致；
- *     ② 质量落在 [m(d1)+m(d2), m(A)−m(B)]（两顶点都在壳）；
- *     ③ 有宽度（= 是共振态，不是夸克/轻子）。
- *   同一个态的电荷伙伴（`K(2)*(1430)+` 与 `-`）只算一个：去掉尾部 +/−/0 后去重。
+ * 命名不统一是坑：同一个族的反粒子有两种写法
+ *   `K(2)*(1430)0` 与 `Kbar_2^*(1430)0`
+ * 纯字符串去重合不上 → 分母虚高。`familyKey()` 把 `Kbar_([0-9])` 归一成 `K(\1)`、
+ * `Kbar*` 归一成 `K*`，再剥掉尾部电荷标记。
+ *
+ * ## 池子定义（机械可复算）
+ *
+ *   ① J^P 与该组一致；
+ *   ② 质量落在 `[m(d1)+m(d2), m(A)−m(B)]`（两顶点都在壳）；
+ *   ③ 有宽度（是共振态，不是夸克/轻子）。
+ *
+ * ⚠️ 这仍是**上界**：`data/pdg.json` 没有夸克含量与电荷字段，味道/电荷守恒算不出来，
+ * 池子里混进 `D*` 这类不匹配的族。`N_state_noheavy` 只按名字前缀粗剔重味，
+ * 是**advisory 级**过滤，不是硬谓词。方向仍是"分母偏大"，不能拿比值去吹。
  *
  * 用法：
- *   npx tsx scripts/pool-scan.ts <config.yml> [more.yml ...] [--json]
+ *   npx tsx scripts/pool-scan.ts <config.yml> [...] [--json] [--names]
  */
 import { readFileSync } from 'node:fs'
 import { defaultDb } from '../src/db.js'
@@ -28,40 +33,51 @@ import { lookupResonance } from '../src/lookup.js'
 import type { PwaConfig } from '../src/types.js'
 
 interface GroupRow {
-  config: string
   chain: string
   intermediate: string
   jp: string
   lo: number
   hi: number
-  nPool: number
-  /** 剔掉带粲/底态之后的下界（仍不是精确的 flavor 谓词）。 */
-  nPoolPhys: number
+  /** 池子里的**物理态**（族）数——论文要用的分母。 */
+  nState: number
+  /** 池子里的电荷条目数（PDG 原样）。 */
+  nCharge: number
+  /** 按名字前缀剔掉带粲/底之后的族数（advisory 级过滤）。 */
+  nStateNoHeavy: number
+  /** 该组里已进模型的族名。 */
   kept: string[]
-  /** 池子里、但没进模型的候选名（前 8 个，便于人工检查） */
+  /** 池子里但没进模型的族名（前 10 个）。 */
   notKept: string[]
 }
 
-/** `K(2)*(1430)+` → `K(2)*(1430)`；用于把电荷伙伴合成一个态。 */
-const baseName = (id: string): string => id.replace(/[+\-0]$/, '')
-
-const jpKey = (j: number, p: number): string => `${j}${p > 0 ? '+' : '-'}`
+const round2 = (x: number): number => Math.round(x * 100) / 100
 
 /**
- * 名字前缀 → 该态带粲/底，在"末态无重味"的分析里不可能出现。
- * 这是**代理**，不是 flavor 谓词：只用来划分"上界"里哪些明显不该试。
+ * 物理态的族键：把反粒子的 `Kbar_` 写法归一成 `K(`，再剥掉尾部电荷标记。
+ *
+ * 只做这几类机械变形（覆盖本仓库全部 270 个态），不做语义猜测：
+ *   `Kbar_2^*(1430)0` → `K(2)*(1430)0` → `K(2)*(1430)`
+ *   `Kbar^*(892)0`    → `K*(892)0`     → `K*(892)`
+ *   `K(2)*(1430)~0`   → `K(2)*(1430)`  （与 `K(2)*(1430)+` 同族）
  */
-const FLAVOR_OUTSIDE = /^(D|B|D_s|B_s|Lambda_c|Sigma_c|Xi_c|Omega_c|Lambda_b|J\/psi|psi|chi_c|eta_c|Upsilon|h_c|hc|gamma|W|Z|H)/
+export function familyKey(id: string): string {
+  const s = id
+    // `Kbar_2^*(1430)0` → `K(2)*(1430)0`；`Kbar^*(892)0` → `K*(892)0`
+    .replace(/^([A-Za-z]+)bar_([0-9])\^?\*/g, '$1($2)*')
+    .replace(/^([A-Za-z]+)bar\^?\*/g, '$1*')
+    .replace(/^([A-Za-z]+)bar_([0-9])/g, '$1($2)')
+    .replace(/^([A-Za-z]+)bar\(/g, '$1(')
+  return s.replace(/(~?0|[+-])$/, '').replace(/\(\)$/, '')
+}
 
-const round2 = (x: number): number => Math.round(x * 100) / 100
+/** 名称前缀 → 带粲/底（在"末态无重味"的分析里不可能出现的族）。 */
+const HEAVY = /^(D|B|D_s|B_s|Lambda_c|Sigma_c|Xi_c|Omega_c|Lambda_b|J\/psi|psi|chi_c|eta_c|Upsilon|h_c|hc)/
 
 function scanOne(path: string): GroupRow[] {
   const cfg: PwaConfig = parseConfig(readFileSync(path, 'utf8'))
-  const db = defaultDb
   const rows: GroupRow[] = []
 
   for (const [chainName, chain] of Object.entries(cfg.decayChains)) {
-    // 产生步：mother=粒子, daughters=[R, B]；衰变步：mother=R, daughters=[d1,d2]
     const prod = chain.steps.find((s) => cfg.particles[s.mother] !== undefined)
     if (prod === undefined) continue
     const mother = cfg.particles[prod.mother]
@@ -83,32 +99,27 @@ function scanOne(path: string): GroupRow[] {
       if (!(hi > lo)) continue
 
       for (const g of spec.groups) {
-        const jp = jpKey(g.jp.j, g.jp.p)
-        const hits = lookupResonance(db, {
+        const jp = `${g.jp.j}${g.jp.p > 0 ? '+' : '-'}`
+        const hits = lookupResonance(defaultDb, {
           jp: { j: g.jp.j, p: g.jp.p as 1 | -1 },
           massRange: [lo, hi],
-        })
-        // 只保留"有宽度 = 共振态"，并按去电荷后的名字去重
-        const pool = new Map<string, string>()
-        for (const h of hits) {
-          if (h.width === undefined || !(h.width > 0)) continue
-          const k = baseName(h.id)
-          if (!pool.has(k)) pool.set(k, h.id)
-        }
-        const phys = [...pool.keys()].filter((k) => !FLAVOR_OUTSIDE.test(k))
-        const kept = new Set(g.names.map((n) => baseName(n)))
-        const notKept = [...pool.keys()].filter((k) => !kept.has(k)).sort()
+        }).filter((h) => h.width !== undefined && h.width > 0)
+
+        const families = new Set(hits.map((h) => familyKey(h.id)))
+        const keptFamilies = new Set(g.names.map((n) => familyKey(n)))
+        const notKept = [...families].filter((f) => !keptFamilies.has(f)).sort()
+
         rows.push({
-          config: path.split('/').slice(-3)[0] ?? path,
           chain: chainName,
           intermediate: interName,
           jp,
           lo: round2(lo),
           hi: round2(hi),
-          nPool: pool.size,
-          nPoolPhys: phys.length,
-          kept: g.names,
-          notKept: notKept.slice(0, 8),
+          nState: families.size,
+          nCharge: hits.length,
+          nStateNoHeavy: [...families].filter((f) => !HEAVY.test(f)).length,
+          kept: [...keptFamilies],
+          notKept: notKept.slice(0, 10),
         })
       }
     }
@@ -119,9 +130,10 @@ function scanOne(path: string): GroupRow[] {
 function main(): void {
   const args = process.argv.slice(2)
   const asJson = args.includes('--json')
+  const showNames = args.includes('--names')
   const paths = args.filter((a) => !a.startsWith('--'))
   if (paths.length === 0) {
-    console.error('用法: npx tsx scripts/pool-scan.ts <config.yml> [...] [--json]')
+    console.error('用法: npx tsx scripts/pool-scan.ts <config.yml> [...] [--json] [--names]')
     process.exit(2)
   }
   const all = paths.flatMap((p) => scanOne(p))
@@ -129,26 +141,30 @@ function main(): void {
     console.log(JSON.stringify(all, null, 1))
     return
   }
-  const head = 'config                 chain     intermediate  JP   window           N_pool  N_phys  kept'
+  const head = 'chain      intermediate   JP    window            N_state  N_charge  N_nohvy  kept'
   console.log(head)
   console.log('-'.repeat(head.length))
-  let total = 0
-  let totalPhys = 0
-  let totalKept = 0
+  let st = 0
+  let ch = 0
+  let nh = 0
+  let kept = 0
   for (const r of all) {
-    total += r.nPool
-    totalPhys += r.nPoolPhys
-    totalKept += r.kept.length
+    st += r.nState
+    ch += r.nCharge
+    nh += r.nStateNoHeavy
+    kept += r.kept.length
     console.log(
-      `${r.config.padEnd(22)} ${r.chain.padEnd(9)} ${r.intermediate.padEnd(13)} ${r.jp.padEnd(4)} ` +
+      `${r.chain.padEnd(10)} ${r.intermediate.padEnd(14)} ${r.jp.padEnd(5)} ` +
         `[${r.lo.toFixed(2)},${r.hi.toFixed(2)}]`.padEnd(17) +
-        `${String(r.nPool).padStart(6)}  ${String(r.nPoolPhys).padStart(6)}  ${String(r.kept.length).padStart(4)}`,
+        `${String(r.nState).padStart(8)} ${String(r.nCharge).padStart(9)} ${String(r.nStateNoHeavy).padStart(8)} ` +
+        `${String(r.kept.length).padStart(4)}`,
     )
-    if (r.notKept.length > 0) console.log(`  └ 未进模型: ${r.notKept.join(', ')}`)
+    if (showNames && r.notKept.length > 0) console.log(`  └ 未进模型: ${r.notKept.join(', ')}`)
   }
   console.log('-'.repeat(head.length))
-  console.log(`组数 ${all.length} · ΣN_pool=${total} · ΣN_phys=${totalPhys} · Σkept=${totalKept}`)
-  console.log('注：N_pool 是上界（含 D/B/粲偶素）；N_phys 按名字前缀剔除重味态，仍非严格 flavor 谓词。')
+  console.log(`组数 ${all.length} · ΣN_state=${st} · ΣN_charge=${ch} · ΣN_nohvy=${nh} · Σkept=${kept}`)
+  console.log('注：分母用 N_state（物理态）。它仍是**上界**（库缺夸克含量/电荷），比值方向对我们有利。')
 }
 
-main()
+// 只有直接运行时才执行（被 import 时只导出 familyKey，便于单测）
+if (process.argv[1] !== undefined && /pool-scan\.(ts|js)$/.test(process.argv[1])) main()
