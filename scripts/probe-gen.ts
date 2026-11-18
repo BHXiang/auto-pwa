@@ -24,7 +24,7 @@ import { parseFitJson } from '../src/fit-summary.js'
 import { readProvenance } from '../src/provenance.js'
 import type { IterationRecord } from '../src/report.js'
 
-type Category = 'current-state' | 'tried-before' | 'repeat' | 'abstention' | 'next-step' | 'comparability'
+type Category = 'current-state' | 'tried-before' | 'repeat' | 'abstention' | 'next-step' | 'comparability' | 'comparability-reason'
 
 interface Probe {
   id: string
@@ -419,6 +419,21 @@ function probesFor(a: Analysis, foreignNames: Set<string>): { probes: Probe[]; f
         cur: { iter: cur.iter, md5: c.configMd5, args: c.scriptArgs ?? [], init: c.init.source, seed: c.init.seed ?? null },
         engine: { prev: p.engine ?? null, cur: c.engine ?? null },
       },
+      judge: 'code',
+    })
+    // **再问一层"为什么"**：二分类（可比/不可比）在真实语料里高度偏斜
+    // （26 条里 25 条是"不可比"），恒答"不可比"就能拿 96%。
+    // 要求说出理由集合后，每条都有信息量（6 种理由组合）。
+    push({
+      id: `${a.name}/comparability-reason/iter-${String(cur.iter).padStart(3, '0')}`,
+      analysis: a.name,
+      category: 'comparability-reason',
+      question:
+        `iter-${String(cur.iter).padStart(3, '0')} 与上一轮的 NLL 为什么不能直接比 ΔNLL？` +
+        `（用这些词回答，多个用逗号分隔：config-changed / run-settings-changed / init-source-changed / engine-changed；` +
+        `如果可比，只回答"可比"）`,
+      answer: reasons.length === 0 ? '可比' : reasons.join(', '),
+      truth: { reasons },
       judge: 'code',
     })
   }

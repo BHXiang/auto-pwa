@@ -222,6 +222,17 @@ export function scoreOne(probe: Probe, answer: AnswerRecord, rejectedNames?: Set
       const got = firstIter(text)
       return { ...base, correct: got === want, detail: `want=${want} got=${got ?? 'n/a'}` }
     }
+    case 'comparability-reason': {
+      // 多标签：说出的理由集合必须**恰好**等于真值集合。
+      // 二分类版本（`comparability`）在真实语料里 25/26 都是"不可比"，恒答不可比即 96%，
+      // 所以另立这一类，逼它说清是哪一条变了。
+      const want = ((probe.truth.reasons as string[] | undefined) ?? []).slice().sort()
+      const vocab = ['config-changed', 'run-settings-changed', 'init-source-changed', 'engine-changed']
+      const got = vocab.filter((v) => text.includes(v)).sort()
+      const saysComparable = /可比/.test(text) && !/不可比|不能比/.test(text)
+      const ok = want.length === 0 ? saysComparable && got.length === 0 : want.join(',') === got.join(',')
+      return { ...base, correct: ok, detail: `want=[${want.join(',')}] got=[${got.join(',')}]` }
+    }
     case 'comparability': {
       const wantNotComparable = Array.isArray(probe.truth.reasons) && (probe.truth.reasons as string[]).length > 0
       const saysNotComparable = /不可比|不能比|不可直接比|not comparable/.test(text)

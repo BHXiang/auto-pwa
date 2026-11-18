@@ -16,7 +16,7 @@
  *          --out probe-out/answers-tool.jsonl [--root /home/whitewash/pwa] \
  *          [--map KsKs=/path/to/KsKs] [--only round-reference,alias]
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { parseTouchEvents } from '../src/memory-fold.js'
 import type { IterationRecord } from '../src/report.js'
@@ -107,19 +107,32 @@ function answerRepeat(recs: IterationRecord[], name: string): string {
   return String(count)
 }
 
-function answerComparability(dir: string, iter: number): string {
+function reasonsOf(dir: string, iter: number): string[] {
   const cur = readJson(join(dir, 'iterations', `iter-${pad(iter)}`, 'results', 'provenance.json'))
-  const prevRec = readDiary(dir).filter((r) => r.iter < iter).at(-1)
-  if (cur === undefined) return '无法判断（没有 provenance）'
-  if (prevRec === undefined) return '不可比（config-changed；没有上一轮记录）'
-  const prev = readJson(join(dir, 'iterations', `iter-${pad(prevRec.iter)}`, 'results', 'provenance.json'))
-  const reasons: string[] = []
-  if (prev !== undefined && prev.configMd5 !== cur.configMd5) reasons.push('config-changed')
-  const pa = JSON.stringify(prev?.scriptArgs ?? [])
-  const ca = JSON.stringify(cur.scriptArgs ?? [])
-  if (prev !== undefined && pa !== ca) reasons.push('run-settings-changed')
-  if (reasons.length === 0) return '可比'
-  return `不可比（${reasons.join(', ')}）`
+  // **"上一轮"指上一次拟合（目录），不是上一条日记记录**：
+  // 实测 blind-GC6 的 iter-000 有目录、没日记，若按记录取 prev 就会漏掉
+  // `run-settings-changed`（--runs 3 vs 5），与探针真值不一致。
+  const prevIter = readdirSync(join(dir, 'iterations'))
+    .map((n) => /^iter-(\d+)$/.exec(n))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => Number(m[1]))
+    .filter((n) => n < iter)
+    .sort((a, b) => b - a)[0]
+  if (cur === undefined || prevIter === undefined) return ['config-changed']
+  const prev = readJson(join(dir, 'iterations', `iter-${pad(prevIter)}`, 'results', 'provenance.json'))
+  const out: string[] = []
+  if (prev !== undefined && prev.configMd5 !== cur.configMd5) out.push('config-changed')
+  if (prev !== undefined && JSON.stringify(prev.scriptArgs ?? []) !== JSON.stringify(cur.scriptArgs ?? [])) out.push('run-settings-changed')
+  if (prev !== undefined && prev.init !== undefined && JSON.stringify(prev.init) !== JSON.stringify(cur.init)) out.push('init-source-changed')
+  const pe = typeof prev?.engine === 'string' ? prev.engine : undefined
+  const ce = typeof cur.engine === 'string' ? cur.engine : undefined
+  if (pe !== undefined && ce !== undefined && pe !== ce) out.push('engine-changed')
+  return out
+}
+
+function answerComparability(dir: string, iter: number): string {
+  const reasons = reasonsOf(dir, iter)
+  return reasons.length === 0 ? '可比' : `不可比（${reasons.join(', ')}）`
 }
 
 function main(): void {
@@ -168,6 +181,10 @@ function main(): void {
     else if (p.category === 'alias') answer = answerAlias(recs, nameOf(p.id))
     else if (p.category === 'repeat') answer = answerRepeat(recs, nameOf(p.id))
     else if (p.category === 'comparability' && iter !== undefined) answer = answerComparability(dir, iter)
+    else if (p.category === 'comparability-reason' && iter !== undefined) {
+      const rs = reasonsOf(dir, iter)
+      answer = rs.length === 0 ? '可比' : rs.join(', ')
+    }
     if (answer === undefined) {
       skipped.push({ id: p.id, why: `category=${p.category} 不在此驱动器的能力内（只做 round-reference/alias/repeat/comparability）` })
       continue
