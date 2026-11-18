@@ -10,6 +10,19 @@
  *
  * 归一规则与 `state-digest` 里的 tried 索引一致（去掉 `* _ ( )` 与空白、忽略大小写），
  * 但**不**去 `+/-`：`K*(1410)+` 与 `K*(1410)-` 是两个不同电荷的态。
+ *
+ * 归一化解决"分隔符不同"：`phi_2170` / `phi(2170)` / `phi2170` 归一化后是同一个串，
+ * `rho3_1690` / `rho_3(1690)` / `rho3(1690)` 也是（都变成 `rho31690`）。
+ * 但它解决不了**少写一个关键字**或**顺序颠倒**：
+ *   查询 `rho 1690`（漏了 "3"）→ 归一化是 `rho1690`，在 `rho31690` 里找不到；
+ *   查询 `1690 rho3` → 归一化是 `1690rho3`，同样找不到。
+ * 这两种是**假阴性**：模型据此判定"没试过"，于是重测——正是记忆系统要防的错误。
+ *
+ * 所以再加一层**关键字匹配**：把名字切成字母段与数字段（`rho_3(1690)` → `rho`,`3`,`1690`），
+ * 查询的全部关键字都出现即命中，与顺序、分隔符、关键字个数无关。
+ * 代价是**放宽召回**：`rho 1690` 也会命中 `rho(1690)` 之类；`K_1410` 会一并命中 `K1_1410`。
+ * 对"找证据"是对的取舍——多返回一条，模型读一眼就能排除；漏一条，它再也看不见。
+ * 分辨力仍在：`phi 3` 不命中 `phi(2170)`（缺 `3`），`K1` 不命中 `K2_1430`。
  */
 
 /** 抹平 `* _ ( )` 与空白、忽略大小写。中文/数字原样保留。 */
@@ -56,6 +69,68 @@ export function findNormalized(text: string, needle: string): NormalizedHit | un
   return { start, end }
 }
 
+export interface TokenHit extends NormalizedHit {
+  /** 命中路径：原文 / 归一化 / 关键字（后者是放宽召回的那一层）。 */
+  via: 'raw' | 'normalized' | 'tokens'
+}
+
+interface Tok {
+  s: string
+  start: number
+  end: number
+}
+
+/** 把文本切成字母段与数字段（`K2*_1430` → `k`,`2`,`1430`）。顺序即出现顺序。 */
+export function tokenize(text: string): string[] {
+  return scanTokens(text).map((t) => t.s)
+}
+
+function scanTokens(text: string): Tok[] {
+  const out: Tok[] = []
+  const re = /[A-Za-z]+|\d+/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text)) !== null) {
+    out.push({ s: m[0].toLowerCase(), start: m.index, end: m.index + m[0].length })
+  }
+  return out
+}
+
+/**
+ * 关键字匹配：查询的**全部** token 都出现在文本里即命中（顺序无关）。
+ *
+ * `rho3_1690` / `rho3(1690)` / `rho_3(1690)` / `rho 3 1690` → 都是 `rho`,`3`,`1690`；
+ * `phi 3` 则**不会**命中 `phi(2170)`（缺 `3`），这正是想要的分辨力。
+ * 空 token（纯中文/纯标点）返回 undefined，调用方回落到子串匹配。
+ */
+export function matchTokens(text: string, needle: string): TokenHit | undefined {
+  const want = tokenize(needle)
+  if (want.length === 0) return undefined
+  const toks = scanTokens(text)
+  const have = new Set(toks.map((t) => t.s))
+  for (const w of want) if (!have.has(w)) return undefined
+  // 开窗锚点：取文本里**第一个**命中的查询 token 的位置；末尾取最后一个命中 token。
+  const wantSet = new Set(want)
+  const hits = toks.filter((t) => wantSet.has(t.s))
+  const first = hits[0]
+  const last = hits[hits.length - 1]
+  if (first === undefined || last === undefined) return undefined
+  let end = last.end
+  while (end < text.length && /[)\]}]/.test(text[end]!)) end += 1
+  return { start: first.start, end, via: 'tokens' }
+}
+
+/**
+ * 三段式名字匹配：原文 → 归一化 → 关键字。
+ * 前面能命中就不走后面（精确优先，避免不必要的放宽）。
+ */
+export function matchName(text: string, needle: string): TokenHit | undefined {
+  const raw = text.indexOf(needle)
+  if (needle !== '' && raw >= 0) return { start: raw, end: raw + needle.length, via: 'raw' }
+  const norm = findNormalized(text, needle)
+  if (norm !== undefined) return { ...norm, via: 'normalized' }
+  return matchTokens(text, needle)
+}
+
 /**
  * 截取命中点附近的一段（±`radius` 字符）。
  *
@@ -68,7 +143,7 @@ export function excerpt(text: string, needle: string | undefined, radius = 60, f
   if (needle === undefined || needle === '') {
     return text.length <= fallbackLen ? text : `${text.slice(0, fallbackLen - 1)}…`
   }
-  const hit = findNormalized(text, needle)
+  const hit = matchName(text, needle)
   if (hit === undefined) {
     return text.length <= fallbackLen ? text : `${text.slice(0, fallbackLen - 1)}…`
   }

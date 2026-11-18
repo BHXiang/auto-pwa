@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { excerpt, findNormalized, nameVariants, normKey } from '../src/name-key.js'
+import { excerpt, findNormalized, matchName, matchTokens, nameVariants, normKey, tokenize } from '../src/name-key.js'
 
 describe('name-key：名字归一与开窗', () => {
   it('抹平括号/星号/下划线/空白与大小写，但**不**抹平电荷', () => {
@@ -43,6 +43,45 @@ describe('name-key：名字归一与开窗', () => {
     const long = 'x'.repeat(400)
     expect(excerpt(long, undefined, 60, 120).length).toBe(120)
     expect(excerpt('短文本', undefined)).toBe('短文本')
+  })
+
+  it('tokenize 把名字切成字母段与数字段（顺序即出现顺序）', () => {
+    expect(tokenize('rho_3(1690)')).toEqual(['rho', '3', '1690'])
+    expect(tokenize('rho3_1690')).toEqual(['rho', '3', '1690'])
+    expect(tokenize('K2*_1430')).toEqual(['k', '2', '1430'])
+    expect(tokenize('Lambda1670')).toEqual(['lambda', '1670'])
+    expect(tokenize('似然多峰')).toEqual([])
+  })
+
+  it('matchName 三段式：rho3_1690 / rho3(1690) / rho_3(1690) / "rho 3 1690" 全部互通', () => {
+    const targets = ['rho3_1690 加入 R_KK', 'rho3(1690) 被拒', 'rho_3(1690) 显著']
+    const queries = ['rho3_1690', 'rho3(1690)', 'rho_3(1690)', 'rho 3 1690', '1690 rho3']
+    for (const t of targets) {
+      for (const q of queries) {
+        expect(matchName(t, q), `${q} 应命中 ${t}`).toBeDefined()
+      }
+    }
+  })
+
+  it('关键字匹配有分辨力：phi 3 不命中 phi(2170)', () => {
+    expect(matchName('本轮加 phi(2170)', 'phi 3')).toBeUndefined()
+    expect(matchName('本轮加 phi_3(1850)', 'phi 3')).toBeDefined()
+    // 同一族但不同数字：K1 命中 K1_1410，不命中 K2_1430
+    expect(matchName('加 K1_1410', 'K1')).toBeDefined()
+    expect(matchName('加 K2_1430', 'K1')).toBeUndefined()
+  })
+
+  it('matchName 给出命中路径：原文 → 归一化 → 关键字', () => {
+    expect(matchName('加 phi(2170)', 'phi(2170)')!.via).toBe('raw')
+    // 只差分隔符 → 归一化层就够
+    expect(matchName('加 phi(2170)', 'phi2170')!.via).toBe('normalized')
+    expect(matchName('加 rho_3(1690)', 'rho3(1690)')!.via).toBe('normalized')
+    // 缺一个关键字 / 顺序颠倒 → 只有关键字层能命中（这正是 token 层的增量）
+    expect(matchName('加 rho_3(1690)', 'rho 1690')!.via).toBe('tokens')
+    expect(matchName('加 rho_3(1690)', '1690 rho3')!.via).toBe('tokens')
+    // 纯中文 needle → 原文命中；找不到就找不到
+    expect(matchName('说明似然多峰', '似然多峰')!.via).toBe('raw')
+    expect(matchName('似然多峰', '不存在')).toBeUndefined()
   })
 
   it('nameVariants 只做机械变形，不猜语义', () => {

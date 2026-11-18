@@ -91,7 +91,7 @@ import { modelBaselineFold, naiveAnswers,
   strictDeltaWarning,
 } from '../src/memory-fold.js'
 import { buildStateDigest, type DigestLoopState } from '../src/state-digest.js'
-import { excerpt, findNormalized, nameVariants } from '../src/name-key.js'
+import { excerpt, matchName, nameVariants } from '../src/name-key.js'
 import { spawnSync } from 'node:child_process'
 import type {
   InitialConfigResult,
@@ -3760,7 +3760,7 @@ export function apply(ctx: Context) {
           const rows = [`iter-${pad(r.iter)} ${r.title}${d}${t}${c}${p}`]
           // changes 不进正文；若 needle 命中变更行必须显示，否则命中了也看不到理由
           if (needleArg !== undefined && needleArg !== '') {
-            const hitChanges = (r.changes ?? []).filter((x) => findNormalized(x, needleArg) !== undefined)
+            const hitChanges = (r.changes ?? []).filter((x) => matchName(x, needleArg) !== undefined)
             if (hitChanges.length > 0) {
               rows.push(`    ↳ 变更: ${hitChanges.slice(0, 2).map((x) => excerpt(x, needleArg, 50, 140)).join(' / ')}`)
             }
@@ -3809,8 +3809,8 @@ export function apply(ctx: Context) {
         if (!matchesStatus(r)) return false
         if (needle !== undefined && needle !== '') {
           const blob = [r.title, r.conclusion ?? '', r.nextPlan ?? '', r.hypothesis ?? '', r.evidence ?? '', ...(r.changes ?? []), ...(r.warnings ?? []), ...(r.notes ?? [])].join(' ')
-          // 归一化匹配：K1_1410 也要能命中 K(1410)（实测三套写法并存）
-          if (findNormalized(blob, needle) === undefined) return false
+          // 三段式匹配：原文 → 归一化 → 关键字（rho3_1690 / rho3(1690) / rho_3(1690) 互通）
+          if (matchName(blob, needle) === undefined) return false
         }
         return true
       })
