@@ -16,9 +16,9 @@
  */
 import type { IterationRecord } from './report.js'
 
-export type MemoryArm = 'on' | 'full' | 'off'
+export type MemoryArm = 'on' | 'full' | 'off' | 'blind'
 
-export const MEMORY_ARMS: MemoryArm[] = ['on', 'full', 'off']
+export const MEMORY_ARMS: MemoryArm[] = ['on', 'full', 'off', 'blind']
 
 /**
  * 从环境变量读档位。非法值 → 回落 `on`（默认行为必须与升级前一致，

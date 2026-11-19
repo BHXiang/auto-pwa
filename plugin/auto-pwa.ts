@@ -1084,7 +1084,7 @@ function stateDigestText(agentId?: string): string {
     //   on（默认）= 折叠摘要；full = 全量日记；off = 只留拓扑提醒（无状态）
     // `off` 不等于"无记忆"——history/git_log 仍可用，模型可以自己翻（那正是要测的）。
     const arm = memoryArmFromEnv()
-    if (arm === 'off') return topology ?? ''
+    if (arm === 'off' || arm === 'blind') return topology ?? ''
     if (arm === 'full') {
       const full = renderDiaryText(records)
       return [topology, full].filter((x): x is string => x !== undefined && x !== '').join('\n\n')
@@ -1692,6 +1692,18 @@ export function apply(ctx: Context) {
                 : ''
             lines.push(
               `  衰变: ${st.daughters.join(' + ')}${flag}${st.ls ? ` ls=${JSON.stringify(st.ls)}` : ''} -> J^PC: ${st.jpc?.join(' ') ?? '?'}`,
+              // **C 判据要说清用了哪条规则**：可区分对只相乘，只有全同/正反粒子对才带 (-1)^(L+S)。
+              // 实测事故：模型把 (-1)^L 套到 ρπ（可区分对）上，得出"P=-C 故 1+3 禁戒"的错误结论。
+              (() => {
+                const [a, b] = st.daughters
+                const same = a === b
+                const pair = st.identical === true || same ? '全同粒子' : (st.cDefined === true ? '正反粒子' : '可区分（或含无 C 末态）')
+                const rule =
+                  pair.startsWith('可区分')
+                    ? 'C = C1 × C2（**不乘** (-1)^L；若任一末态无 C 则 C 不适用）'
+                    : 'C = (-1)^{L+S}（仅对全同/正反粒子对）'
+                return `    ↳ 末态对: ${a} / ${b} → ${pair}；C 判据: ${rule}`
+              })(),
             )
           }
           for (const a of it.allowed ?? []) {
@@ -3519,7 +3531,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_git_log（B2：本地 git 记录，只读查看）
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  const _t_auto_pwa_git_log = defineTool({
     name: 'auto_pwa_git_log',
     description: '本地 git：log/show/search/status（查某态/参数是哪轮引入）。',
     parameters: {
@@ -3716,12 +3728,15 @@ export function apply(ctx: Context) {
         ...(r.ok ? { text: r.stdout.trim() === '' ? `（没有提交引入/删除含 "${needle}" 或它的写法变体的行）` : `${hint}${r.stdout}` } : { error: r.error }),
       }
     },
-  }))
+  })
+  const _g_auto_pwa_git_log = ctx.tools.register(_t_auto_pwa_git_log)
+  // blind 臂：没有记忆系统 → 连检索工具也不注册
+  if (memoryArmFromEnv() === 'blind') (_g_auto_pwa_git_log as unknown as (()=>void)|undefined)?.()
 
   // ---------------------------------------------------------------------
   // auto_pwa_history
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  const _t_auto_pwa_history = defineTool({
     name: 'auto_pwa_history',
     description: '读日记并折叠状态；支持 needle/iter/kind/status/limit/asOf。',
     parameters: {
@@ -4076,7 +4091,10 @@ export function apply(ctx: Context) {
         },
       }
     },
-  }))
+  })
+  const _g_auto_pwa_history = ctx.tools.register(_t_auto_pwa_history)
+  // blind 臂：没有记忆系统 → 连检索工具也不注册
+  if (memoryArmFromEnv() === 'blind') (_g_auto_pwa_history as unknown as (()=>void)|undefined)?.()
 
   // ---------------------------------------------------------------------
   // auto_pwa_evaluate
