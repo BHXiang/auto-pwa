@@ -32,7 +32,7 @@
  *
  * Pure function; no I/O.
  */
-import { normalizeName, resonanceConfigKey } from './lookup.js'
+import { lookupFurther, normalizeName, resonanceConfigKey } from './lookup.js'
 import { conventionFor, conventionHint } from './lineshape.js'
 import { hasDecayTo, allowedIntermediateJP } from './decay-check.js'
 import { analyzeIntermediateJPC, deriveIntermediateCharge } from './intermediate-jpc.js'
@@ -239,6 +239,8 @@ export function validateResonanceAddition(
   const exactPdg = pdgHits.find((r) => r.status === 'pdg' && r.id.toLowerCase() === proposal.name.toLowerCase())
   const pdg = exactPdg ?? pdgHits.find((r) => r.status === 'pdg')
   const local = pdgHits.find((r) => r.status !== 'pdg')
+  // PDG knows the state but gives no usable (J^P, mass): low-confidence index.
+  const further = isParticle && pdg === undefined ? lookupFurther(db, { name: proposal.name })[0] : undefined
   const hasReference = proposal.reference !== undefined && proposal.reference.trim() !== ''
 
   // --- 2. PDG backing ------------------------------------------------------
@@ -254,6 +256,35 @@ export function validateResonanceAddition(
             `或对相空间项用 \`model: ONE\`。注意 PDG 事实由 data/pdg.json + manifest 校验和维护，不要手改。`,
         ),
       )
+    } else if (further !== undefined) {
+      // PDG 收录、但没有可用的 (J^P, 质量)：不阻塞（低可信度依据），但必须说清
+      // 证据强度，否则模型会把它当成 PDG 平均值。
+      const jpText = further.jp !== undefined ? jpLabel(further.jp) : '未定'
+      const massText = further.mass !== undefined ? `，质量=${further.mass.toFixed(4)} GeV（单次测量，非平均值）` : '，无质量'
+      const why =
+        further.reason === 'no-summary-mass'
+          ? 'PDG 未把它放进 Summary Table（OMITTED FROM SUMMARY TABLE），没有平均质量/宽度'
+          : further.reason === 'no-jp'
+            ? 'PDG 尚未确定它的 J^P'
+            : 'PDG 只登记了名字，J^P 与质量都未定'
+      warnings.push(
+        warn(
+          'further-state-low-confidence',
+          `"${proposal.name}" 在 PDG 中收录（PDG id ${further.pdgid ?? '?'}；J^P=${jpText}${massText}），` +
+            `但 ${why}。**低可信度依据**：可以证明"PDG 确实有这个态"，但 mass/width 必须取自具体测量并写 ` +
+            `\`reference\`（DOI/引用），否则拟合不可回溯；J^P 也不应当成 PDG 认定值。` +
+            (hasReference ? '' : ' 建议现在就补 `reference`。'),
+        ),
+      )
+      if (further.jp !== undefined && !sameJp(further.jp, proposal.jpGroup)) {
+        warnings.push(
+          warn(
+            'further-state-jp-mismatch',
+            `PDG 给 ${proposal.name} 的 J^P 是 ${jpLabel(further.jp)}，但 proposal 写的是 ` +
+              `${jpLabel(proposal.jpGroup)}——这个 J^P 不是 PDG 平均值，冲突时以你的测量/引用为准。`,
+          ),
+        )
+      }
     } else if (hasReference) {
       // Provenance overrides: a state whose parameters come from a recent
       // experiment may not be in the current PDG edition yet.
@@ -266,14 +297,28 @@ export function validateResonanceAddition(
         ),
       )
     } else {
-      errors.push(
-        err(
-          'not-on-pdg',
-          `"${proposal.name}" is not in the PDG table. New particles not on PDG are rejected; ` +
-            `only ONE (phase-space) terms may use analysis-invented names (e.g. NR1_KK). ` +
-            `For a new state from a published experiment, pass \`reference\` (DOI or citation).`,
-        ),
-      )
+      if (hasReference) {
+        // **提示语承诺过"传 reference 即可"，但这里原来无条件报错** —— 修掉这个不一致：
+        // 真实的新态（有发表出处）应当被接受，只是"PDG 依据"这句话不成立。
+        warnings.push(
+          warn(
+            'not-on-pdg-with-reference',
+            `"${proposal.name}" 不在 PDG 表中，按 \`reference\` = "${proposal.reference}" 采纳：` +
+              `不阻塞拟合，但这不是 PDG 平均值，报告里必须写明出处；` +
+              `若该态会在本项目反复使用，建议登记到 local-states.json（同样要 reference）。`,
+          ),
+        )
+      } else {
+        errors.push(
+          err(
+            'not-on-pdg',
+            `"${proposal.name}" 不在 PDG 表中。三条合法出路：` +
+              `① 它是真实新态 → 传 \`reference\`（DOI/实验名），或在 local-states.json 登记（带 reference）；` +
+              `② 只是数据驱动的有效结构 → 用 \`model: ONE\`（相空间项，无需 PDG）；` +
+              `③ 名字拼写问题 → 用 auto_pwa_lookup 查规范名。`,
+          ),
+        )
+      }
     }
   }
 
