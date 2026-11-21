@@ -368,7 +368,7 @@ const proposalParam = {
   type: 'object' as const,
   additionalProperties: false,
   properties: {
-    name: { type: 'string' as const, required: true, description: '共振态名（分析命名，如 phi1680；须能匹配 PDG 表的 id/别名，除非 model=ONE）' },
+    name: { type: 'string' as const, required: true, description: '共振态名（分析命名，如 phi1680）。**三条合法路径**：① 匹配 PDG 表的 id/别名；② 传 reference（DOI/实验名）——非 PDG 名也接受，只出 warning；③ 在 local-states.json 登记（带 reference）。model=ONE 的相空间项永远不需要 PDG。' },
     chain: { type: 'string' as const, required: true, description: '加入的 intermediate 名，如 R_KK' },
     jpGroup: { ...jpParam, required: true, description: '要加入（或新建）的 [J,P] 组' },
     model: { type: 'string' as const, required: true, description: '线形模型。已知：BWR/BW（有传播子，需 PDG 依据）、ONE（相空间项，无需 PDG）、Flatte（需 channels）、GS（Gounaris-Sakurai）、Interp（需 options.file/method）、Custom（需 options，DSL）。其它字符串不被插件拦（只 warning），由 ctpwa --validate-only 在跑前定论' },
