@@ -20,6 +20,12 @@ export interface WatchRule {
   cardId: string
   /** 任一命中即可；统一小写比较。 */
   keywords: string[]
+  /**
+   * **测试专用触发词**（实验/回归用，例如反重子失败路径 N(1650)/R_KLbar）。
+   * 只在 `<analysis>/watch-rules.test.json` 带 `"testOnly": true` 时加载；
+   * 生产默认规则永远不带这个标记；命中后日志与注入行都会标 [TEST-ONLY]。
+   */
+  testOnly?: boolean
 }
 
 /** 规则表：关键词来自真实的错误直觉（"不可靠""10σ""一个一个试"…）。 */
@@ -52,6 +58,8 @@ export interface WatchHit {
   keyword: string
   /** 命中处前后各 40 字符，便于日志/人工核对。 */
   excerpt: string
+  /** 由 test-only 规则命中；日志/提示行会标注 [TEST-ONLY]。 */
+  testOnly?: boolean
 }
 
 /**
@@ -76,31 +84,58 @@ export function matchWatchRules(text: string, rules: readonly WatchRule[] = DEFA
   const start = Math.max(0, best.index - 40)
   const end = Math.min(text.length, best.index + best.keyword.length + 40)
   const excerpt = text.slice(start, end).replace(/\s+/g, ' ').trim()
-  return { cardId: best.rule.cardId, keyword: best.keyword, excerpt }
+  return {
+    cardId: best.rule.cardId,
+    keyword: best.keyword,
+    excerpt,
+    ...(best.rule.testOnly === true ? { testOnly: true } : {}),
+  }
+}
+
+function parseRuleList(list: unknown, testOnly: boolean): WatchRule[] {
+  if (!Array.isArray(list)) return []
+  const out: WatchRule[] = []
+  for (const item of list) {
+    const record = item as { cardId?: unknown; keywords?: unknown }
+    if (typeof record.cardId !== 'string' || !Array.isArray(record.keywords)) continue
+    const keywords = record.keywords.filter((k): k is string => typeof k === 'string' && k.trim() !== '')
+    if (keywords.length > 0) {
+      out.push({ cardId: record.cardId, keywords, ...(testOnly ? { testOnly: true } : {}) })
+    }
+  }
+  return out
 }
 
 /**
- * 读 `<analysis>/watch-rules.json` 覆盖/追加规则（文件里同 cardId 覆盖默认）。
- * 这样加一条关键词规则只要改 JSON，不用重新编译/重启。
+ * 读 `<analysis>/watch-rules.json` 覆盖/追加规则（生产，静默生效）。
+ *
+ * 另外读 `<analysis>/watch-rules.test.json`：只有文件里显式写
+ * `"testOnly": true` 才加载，并给每条规则打 `testOnly: true`。
+ * 这是给实验/回归用的**失败路径触发词**（例如 AI 可能写 `N(1650)` 而不是
+ * `Nbar(1650)`），不要混进生产规则；文件里有 `note` 说明用途。
  */
 export function loadWatchRules(root?: string): WatchRule[] {
   if (root === undefined) return DEFAULT_WATCH_RULES
-  const path = join(root, 'watch-rules.json')
-  if (!existsSync(path)) return DEFAULT_WATCH_RULES
-  try {
-    const raw = JSON.parse(readFileSync(path, 'utf8')) as { rules?: unknown }
-    const list = Array.isArray(raw.rules) ? raw.rules : []
-    const extra: WatchRule[] = []
-    for (const item of list) {
-      const record = item as { cardId?: unknown; keywords?: unknown }
-      if (typeof record.cardId !== 'string' || !Array.isArray(record.keywords)) continue
-      const keywords = record.keywords.filter((k): k is string => typeof k === 'string' && k.trim() !== '')
-      if (keywords.length > 0) extra.push({ cardId: record.cardId, keywords })
+  let merged: WatchRule[] = [...DEFAULT_WATCH_RULES]
+  const prodPath = join(root, 'watch-rules.json')
+  if (existsSync(prodPath)) {
+    try {
+      const raw = JSON.parse(readFileSync(prodPath, 'utf8')) as { rules?: unknown }
+      const byCard = new Map(merged.map((rule) => [rule.cardId, rule]))
+      for (const rule of parseRuleList(raw.rules, false)) byCard.set(rule.cardId, rule)
+      merged = [...byCard.values()]
+    } catch {
+      /* 坏文件不拦；用默认规则 */
     }
-    const byCard = new Map(DEFAULT_WATCH_RULES.map((rule) => [rule.cardId, rule]))
-    for (const rule of extra) byCard.set(rule.cardId, rule)
-    return [...byCard.values()]
-  } catch {
-    return DEFAULT_WATCH_RULES
   }
+  const testPath = join(root, 'watch-rules.test.json')
+  if (existsSync(testPath)) {
+    try {
+      const raw = JSON.parse(readFileSync(testPath, 'utf8')) as { testOnly?: unknown; rules?: unknown }
+      if (raw.testOnly === true) merged.push(...parseRuleList(raw.rules, true))
+    } catch {
+      /* 坏测试文件忽略；生产规则不受影响 */
+    }
+  }
+  return merged
 }

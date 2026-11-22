@@ -63,3 +63,41 @@ describe('kb-watch 反重子规则 + 数据驱动规则', () => {
     expect(loadWatchRules('/nonexistent').some((r) => r.cardId === 'antibaryon-parity')).toBe(true)
   })
 })
+
+describe('test-only watcher 触发词（N(1650)/R_KLbar 失败路径）', () => {
+  it('watch-rules.test.json 只有 testOnly:true 才加载，并标记 testOnly', () => {
+    const root = mkdtempSync(join(tmpdir(), 'kb-watch-testonly-'))
+    try {
+      writeFileSync(
+        join(root, 'watch-rules.test.json'),
+        JSON.stringify({
+          testOnly: true,
+          note: 'TEST ONLY',
+          rules: [{ cardId: 'antibaryon-parity', keywords: ['n(1650)', 'r_klbar'] }],
+        }),
+      )
+      const hit = matchWatchRules('把 N(1650) 加到 R_KLbar 的 [0.5-]', loadWatchRules(root))
+      expect(hit?.cardId).toBe('antibaryon-parity')
+      expect(hit?.testOnly).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('生产默认规则不会命中 N(1650)/R_KLbar', () => {
+    expect(matchWatchRules('把 N(1650) 加到 R_KLbar')).toBeUndefined()
+  })
+
+  it('testOnly:false 的文件不加载', () => {
+    const root = mkdtempSync(join(tmpdir(), 'kb-watch-testonly-off-'))
+    try {
+      writeFileSync(
+        join(root, 'watch-rules.test.json'),
+        JSON.stringify({ testOnly: false, rules: [{ cardId: 'antibaryon-parity', keywords: ['n(1650)'] }] }),
+      )
+      expect(matchWatchRules('N(1650)', loadWatchRules(root))).toBeUndefined()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})

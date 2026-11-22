@@ -1218,6 +1218,7 @@ function armWatch(sessionId: string, pending: LastWatch, analysisRoot: string): 
     sessionId,
     cardId: pending.hit.cardId,
     keyword: pending.hit.keyword,
+    ...(pending.hit.testOnly === true ? { testOnly: true } : {}),
   })
 }
 
@@ -1240,14 +1241,16 @@ function consumeWatch(
   const shown = watchShownAt.get(key)
   if (shown !== undefined && Date.now() - shown < 5 * 60_000) return undefined
   watchShownAt.set(key, Date.now())
+  const testOnly = pending.hit.testOnly === true
   logWatchEvent(analysisRoot, {
     event: 'watch-shown',
     agentId,
     cardId: pending.hit.cardId,
     keyword: pending.hit.keyword,
     excerpt: pending.hit.excerpt,
+    ...(testOnly ? { testOnly: true } : {}),
   })
-  return `经验（建议核对）: 你刚才提到“${pending.hit.keyword}”；可对照 kb:${pending.hit.cardId}`
+  return `${testOnly ? '[TEST-ONLY] ' : ''}经验（建议核对）: 你刚才提到“${pending.hit.keyword}”；可对照 kb:${pending.hit.cardId}`
 }
 
 /**
