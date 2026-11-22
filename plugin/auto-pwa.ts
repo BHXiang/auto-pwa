@@ -20,9 +20,9 @@
  */
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { Context } from '@deepseek-ai/cordis'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { defaultDb, dbIntegrity, pdgProvider } from '../src/db.js'
 import { conventionFor } from '../src/lineshape.js'
 import { dbWithLocal } from '../src/local-states.js'
@@ -91,6 +91,8 @@ import { modelBaselineFold, naiveAnswers,
   strictDeltaWarning,
 } from '../src/memory-fold.js'
 import { buildStateDigest, type DigestLoopState } from '../src/state-digest.js'
+import { buildKbDigest, kbVersion, loadKb, matchKb, mergeKbLayers, renderKbCatalog, type KbEntry, type KbFacts } from '../src/kb.js'
+import { matchWatchRules, type WatchHit } from '../src/kb-watch.js'
 import { excerpt, matchName, nameVariants } from '../src/name-key.js'
 import { AttemptLog, needsEvaluation, summarizeAttempts } from '../src/attempt-log.js'
 import { memoryArmFromEnv, renderDiaryText } from '../src/memory-arm.js'
@@ -1006,6 +1008,201 @@ function resolveDigestRoot(agentId?: string): string | undefined {
   return undefined
 }
 
+// ---------------------------------------------------------------------------
+// 组内经验库（KB）：目录/指针注入 + auto_pwa_knowledge
+//
+// 投递策略（docs/kb-invocation-experiment.md）：
+//   PWA_KB=off      默认，不注入（与旧行为逐字相同）
+//   PWA_KB=catalog  只在 digest 里加一行目录（"知道有库"）
+//   PWA_KB=pointer  目录 + 本步命中的一条指针（"该想起来"）
+// 指针是**建议**：不阻塞、不改 loop 状态；全文永远由工具按需取。
+// ---------------------------------------------------------------------------
+
+type KbArm = 'off' | 'catalog' | 'pointer'
+
+interface KbToolHit {
+  id: string
+  title: string
+  kind: string
+  confidence: string
+  body: string
+}
+
+interface KbToolRender {
+  version: string
+  total: number
+  catalog: string
+  hits: KbToolHit[]
+}
+
+/** `PWA_KB=off|catalog|pointer`；非法值按 off（不猜）。 */
+function kbArmFromEnv(env: NodeJS.ProcessEnv = process.env): KbArm {
+  const value = (env.PWA_KB ?? '').trim().toLowerCase()
+  return value === 'catalog' || value === 'pointer' ? value : 'off'
+}
+
+/** 经验库目录：个人/组级 + 本分析级（后者覆盖前者）。 */
+function kbRoots(analysisRoot: string | undefined): string[] {
+  const roots: string[] = []
+  const personal = process.env.PWA_KB_DIR ?? join(homedir(), '.config', 'auto-pwa', 'kb')
+  if (existsSync(personal)) roots.push(personal)
+  if (analysisRoot !== undefined) {
+    const local = join(analysisRoot, 'kb')
+    if (existsSync(local)) roots.push(local)
+  }
+  return roots
+}
+
+function loadKbFor(analysisRoot: string | undefined): KbEntry[] {
+  return mergeKbLayers(kbRoots(analysisRoot).map((root) => loadKb(root).entries))
+}
+
+/** 从最新一次 fit.json + 状态机算"当前情形"；任何异常都退化为空事实。 */
+function kbFactsFromFit(fitPath: string | undefined, loopState?: DigestLoopState): KbFacts {
+  const facts: KbFacts = {}
+  if (loopState?.phase !== undefined) facts.phase = loopState.phase
+  if (fitPath === undefined) return facts
+  try {
+    const view = parseFitJson(readFileSync(fitPath, 'utf8'))
+    const best = view.fit?.best
+    const codes: string[] = []
+    if (typeof best?.nll === 'number') {
+      facts.nll = best.nll
+      if (best.nll >= 1e20) codes.push('nll-sentinel')
+    } else if ((view.fit?.runSummaries ?? []).length > 0) {
+      codes.push('nll-nonfinite')
+    }
+    if (best?.positiveDefinite === false) codes.push('hessian-indefinite')
+    if ((best?.params ?? []).some((param) => param.atBoundary === true)) codes.push('param-at-boundary')
+    if (codes.length > 0) facts.codes = codes
+  } catch {
+    /* 事实算不出来就不提示 */
+  }
+  return facts
+}
+
+/** 同一指针只在变化时记一次，避免每轮刷日志。 */
+const lastKbPointer = new Map<string, string>()
+
+function logKbShown(analysisRoot: string, arm: KbArm, pointer: string): void {
+  if (lastKbPointer.get(analysisRoot) === pointer) return
+  lastKbPointer.set(analysisRoot, pointer)
+  try {
+    appendFileSync(
+      join(analysisRoot, 'KB-USAGE.jsonl'),
+      JSON.stringify({ ts: new Date().toISOString(), event: 'shown', arm, pointer }) + '\n',
+    )
+  } catch {
+    /* 日志失败不影响注入 */
+  }
+}
+
+function kbDigestText(analysisRoot: string, fitPath: string | undefined, loopState?: DigestLoopState, agentId?: string): string {
+  const arm = kbArmFromEnv()
+  if (arm === 'off' && !watchEnabled()) return ''
+  try {
+    const entries = loadKbFor(analysisRoot)
+    const lines: string[] = []
+    if (arm !== 'off' && entries.length > 0) {
+      const facts = kbFactsFromFit(fitPath, loopState)
+      const { catalog, pointer } = buildKbDigest(entries, facts, { matchLimit: 1 })
+      if (catalog !== '') lines.push(catalog)
+      if (arm === 'pointer' && pointer !== '') {
+        lines.push(pointer)
+        // 只有真的渲染了指针才记 shown（catalog 臂不记，否则实验里 shown 会虚高）
+        logKbShown(analysisRoot, arm, pointer)
+      }
+    }
+    const watch = consumeWatch(analysisRoot, entries, agentId)
+    if (watch !== undefined) lines.push(watch)
+    return lines.join('\n')
+  } catch {
+    return ''
+  }
+}
+
+// ---------------------------------------------------------------------------
+// KB watcher：从 reasoning 里做确定性关键词匹配，下一轮注入一条"建议核对"
+//
+//   PWA_KB_WATCH=rules  打开（默认 off）
+//
+// 关联方式：assistant/message 里命中 → 记住；下一次带分析路径的 tool/call
+// 把这条 hit 绑到该分析目录 → 该目录下一轮的 digest 消费一次。
+// ---------------------------------------------------------------------------
+
+interface PendingWatch {
+  hit: WatchHit
+  at: number
+}
+
+function watchEnabled(): boolean {
+  return (process.env.PWA_KB_WATCH ?? '').trim().toLowerCase() === 'rules'
+}
+
+/** reasoning 先到、分析目录后知道时的暂存（按 session 隔离）。 */
+interface LastWatch {
+  hit: WatchHit
+  at: number
+}
+
+interface PendingWatch extends LastWatch {
+  root: string
+}
+
+const lastWatchBySession = new Map<string, LastWatch>()
+/** 已绑定分析目录、等待下一次 digest 消费的提示（按 session 隔离）。 */
+const pendingWatchBySession = new Map<string, PendingWatch>()
+const watchShownAt = new Map<string, number>()
+
+function logWatchEvent(analysisRoot: string, payload: Record<string, unknown>): void {
+  try {
+    appendFileSync(join(analysisRoot, 'KB-USAGE.jsonl'), JSON.stringify({ ts: new Date().toISOString(), ...payload }) + '\n')
+  } catch {
+    /* 日志失败不影响注入 */
+  }
+}
+
+/** 把一条命中绑定到 session + 分析目录；同 session 的旧暂存丢弃。 */
+function armWatch(sessionId: string, pending: LastWatch, analysisRoot: string): void {
+  pendingWatchBySession.set(sessionId, { ...pending, root: analysisRoot })
+  lastWatchBySession.delete(sessionId)
+  logWatchEvent(analysisRoot, {
+    event: 'watch-match',
+    sessionId,
+    cardId: pending.hit.cardId,
+    keyword: pending.hit.keyword,
+  })
+}
+
+/**
+ * 消费一条待注入的 watch 提示。
+ * **按 agent/session 隔离**：别的 session 的命中不会注入到这里（2026-11-23 实测踩过跨会话串台）。
+ */
+function consumeWatch(
+  analysisRoot: string,
+  entries: readonly KbEntry[],
+  agentId: string | undefined,
+): string | undefined {
+  if (!watchEnabled() || agentId === undefined) return undefined
+  const pending = pendingWatchBySession.get(agentId)
+  if (pending === undefined || pending.root !== analysisRoot) return undefined
+  pendingWatchBySession.delete(agentId)
+  if (Date.now() - pending.at > 10 * 60_000) return undefined
+  if (!entries.some((entry) => entry.id === pending.hit.cardId)) return undefined
+  const key = `${agentId}\u0000${analysisRoot}\u0000${pending.hit.cardId}`
+  const shown = watchShownAt.get(key)
+  if (shown !== undefined && Date.now() - shown < 5 * 60_000) return undefined
+  watchShownAt.set(key, Date.now())
+  logWatchEvent(analysisRoot, {
+    event: 'watch-shown',
+    agentId,
+    cardId: pending.hit.cardId,
+    keyword: pending.hit.keyword,
+    excerpt: pending.hit.excerpt,
+  })
+  return `经验（建议核对）: 你刚才提到“${pending.hit.keyword}”；可对照 kb:${pending.hit.cardId}`
+}
+
 /**
  * Non-forcing multi-body reminder: enumerate first-level partitions, but let
  * the physics decide which ones are needed (a radiative decay or a data-driven
@@ -1069,9 +1266,11 @@ function stateDigestText(agentId?: string): string {
     // 噪声地板：最近一个有 fit.json 的迭代目录的 per-run NLL 极差（P0 实测：
     // 极差可达 8000，而"显著"判据是 |ΔNLL| ≥ 3 → 不提示就会拿噪声当信号）
     let noise: { iter: number; nRuns: number; spread: number } | undefined
+    let latestFitPath: string | undefined
     for (const d of [...listIterations(join(root, 'iterations'))].reverse()) {
       const p = join(d, 'results', 'fit.json')
       if (!existsSync(p)) continue
+      latestFitPath = p
       const view = parseFitJson(readFileSync(p, 'utf8'))
       const nlls = (view.fit?.runSummaries ?? []).map((r) => r.nll).filter((n): n is number => typeof n === 'number')
       if (nlls.length >= 2) {
@@ -1080,14 +1279,18 @@ function stateDigestText(agentId?: string): string {
       }
       break
     }
+    // 经验库：目录/指针独立于记忆臂（便于正交做实验）；默认 off。
+    const kbText = kbDigestText(root, latestFitPath, loopState, agentId)
+    const withKb = (base?: string): string =>
+      [base, kbText].filter((x): x is string => x !== undefined && x !== '').join('\n\n')
     // **E6 记忆档位**（`PWA_MEMORY_ARM`）：
     //   on（默认）= 折叠摘要；full = 全量日记；off = 只留拓扑提醒（无状态）
     // `off` 不等于"无记忆"——history/git_log 仍可用，模型可以自己翻（那正是要测的）。
     const arm = memoryArmFromEnv()
-    if (arm === 'off' || arm === 'blind') return topology ?? ''
+    if (arm === 'off' || arm === 'blind') return withKb(topology)
     if (arm === 'full') {
       const full = renderDiaryText(records)
-      return [topology, full].filter((x): x is string => x !== undefined && x !== '').join('\n\n')
+      return withKb([topology, full].filter((x): x is string => x !== undefined && x !== '').join('\n\n'))
     }
     const digest = buildStateDigest({
       analysisRoot: root,
@@ -1098,15 +1301,17 @@ function stateDigestText(agentId?: string): string {
     // **程序性记忆注入**（默认关闭）：`PWA_REMINDERS=R1|R2` 打开。
     // 依据 §8.5.5：离线测不出净收益且有"压成不作为"的风险 → 默认关、可 A/B。
     const level = reminderLevelFromEnv()
-    if (level === undefined) return [topology, digest].filter((x): x is string => x !== undefined && x !== '').join('\n\n')
+    if (level === undefined) return withKb([topology, digest].filter((x): x is string => x !== undefined && x !== '').join('\n\n'))
     const injection = reminderInjection({
       level,
       action: inferAction(loopState?.phase, records[records.length - 1]?.kind),
       ...(engineFingerprint() !== undefined ? { engine: engineFingerprint()! } : {}),
     })
-    return [topology, digest, injection === '' ? undefined : injection]
-      .filter((x): x is string => x !== undefined && x !== '')
-      .join('\n\n')
+    return withKb(
+      [topology, digest, injection === '' ? undefined : injection]
+        .filter((x): x is string => x !== undefined && x !== '')
+        .join('\n\n'),
+    )
   } catch {
     return ''
   }
@@ -1261,12 +1466,38 @@ export function apply(ctx: Context) {
       : '?'
     usage.onSessionEvent(sessionId, event as { type?: string; data?: { usage?: TokenUsageLike } } as never)
     // 按 session 记"触达过的分析目录"：任何带分析路径的工具调用都算（读写都覆盖）。
-    const ev = event as { type?: string; data?: { arguments?: unknown } } | null | undefined
+    const ev = event as {
+      type?: string
+      data?: { arguments?: unknown; message?: { content?: { type?: string; text?: string }[] } }
+    } | null | undefined
+    // KB watcher：reasoning 里命中关键词 → 记住；下一步带分析路径的 tool/call 把它绑到该目录。
+    if (ev?.type === 'assistant/message' && watchEnabled()) {
+      const content = ev.data?.message?.content
+      if (Array.isArray(content)) {
+        const reasoning = content
+          .filter((block) => block?.type === 'reasoning' && typeof block.text === 'string')
+          .map((block) => block.text!)
+          .join('\n')
+        const hit = matchWatchRules(reasoning)
+        if (hit !== undefined) {
+          const pending = { hit, at: Date.now() }
+          const knownRoot = resolveDigestRoot(sessionId)
+          if (knownRoot !== undefined) armWatch(sessionId, pending, knownRoot)
+          else lastWatchBySession.set(sessionId, pending)
+        }
+      }
+    }
     if (ev?.type === 'tool/call') {
       const raw = ev.data?.arguments
       const args = typeof raw === 'string' ? (() => { try { return JSON.parse(raw) as unknown } catch { return undefined } })() : raw
       const picked = pickAnalysisPath(args as Record<string, unknown> | undefined)
-      if (picked !== undefined) noteAnalysisRoot(picked, sessionId)
+      if (picked !== undefined) {
+        noteAnalysisRoot(picked, sessionId)
+        const pending = lastWatchBySession.get(sessionId)
+        if (pending !== undefined && Date.now() - pending.at < 120_000) {
+          armWatch(sessionId, pending, analysisRootOf(picked))
+        }
+      }
     }
   })
 
@@ -3734,6 +3965,114 @@ export function apply(ctx: Context) {
   if (memoryArmFromEnv() === 'blind') (_g_auto_pwa_git_log as unknown as (()=>void)|undefined)?.()
 
   // ---------------------------------------------------------------------
+  // auto_pwa_knowledge
+  // ---------------------------------------------------------------------
+  ctx.tools.register(defineTool({
+    name: 'auto_pwa_knowledge',
+    description: '查组内经验库（playbook/card）：按 id、症状码、阶段或关键词；建议不覆盖门禁。',
+    parameters: {
+      id: { type: 'string', description: '精确 id，如 wide-mass-scan' },
+      code: { type: 'string', description: '症状码，如 nll-sentinel / param-at-boundary / mass-vs-pdg' },
+      phase: { type: 'string', description: 'propose / converge / diagnose / report' },
+      chain: { type: 'string', description: '链名，如 R_KK' },
+      jp: { type: 'string', description: 'J^P 组，如 "0-"' },
+      text: { type: 'string', description: '关键词（匹配 id/title/正文）' },
+      list: { type: 'boolean', description: '只列目录，不返回全文' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          version: { type: 'string', required: true },
+          total: { type: 'integer', required: true },
+          catalog: { type: 'string' },
+          hits: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                id: { type: 'string', required: true },
+                title: { type: 'string', required: true },
+                kind: { type: 'string', required: true },
+                confidence: { type: 'string', required: true },
+                body: { type: 'string', required: true },
+              },
+            },
+          },
+        },
+      },
+      render: (_args: unknown, value: KbToolRender) => {
+        const head = `经验库 v${value.version}（${value.total} 条）`
+        if (value.hits.length === 0) {
+          const body = value.catalog === '' ? '（库为空：把 playbook 放到 ~/.config/auto-pwa/kb/ 或 <analysis>/kb/）' : value.catalog
+          return text(`${head}\n${body}\n提示：可给 id / code / phase / text，或 list=true 看目录。`)
+        }
+        const bodies = value.hits
+          .map((hit) => `# ${hit.title}\n（${hit.kind} · ${hit.id} · ${hit.confidence}）\n\n${hit.body}`)
+          .join('\n\n---\n\n')
+        return text(`${head}\n\n${bodies}`)
+      },
+    },
+    async execute(
+      args: { id?: string; code?: string; phase?: string; chain?: string; jp?: string; text?: string; list?: boolean },
+      exec?: { agent?: { id?: string; sessionId?: string } },
+    ) {
+      const agentId = exec?.agent?.id ?? exec?.agent?.sessionId
+      const root = resolveDigestRoot(agentId)
+      const entries = loadKbFor(root)
+      const version = kbVersion(entries)
+      const catalog = renderKbCatalog(entries)
+      const queryGiven =
+        args.id !== undefined || args.code !== undefined || args.phase !== undefined ||
+        args.chain !== undefined || args.jp !== undefined || args.text !== undefined
+      if (args.list === true || !queryGiven) {
+        return { version, total: entries.length, catalog, hits: [] as KbToolHit[] }
+      }
+      let hits: KbEntry[]
+      if (args.id !== undefined) {
+        hits = entries.filter((entry) => entry.id === args.id)
+      } else if (args.text !== undefined) {
+        const needle = args.text.toLowerCase()
+        hits = entries
+          .filter((entry) => [entry.id, entry.title, entry.body].some((field) => field.toLowerCase().includes(needle)))
+          .slice(0, 2)
+      } else {
+        const facts: KbFacts = {}
+        if (args.phase !== undefined) facts.phase = args.phase
+        if (args.code !== undefined) facts.codes = [args.code]
+        if (args.chain !== undefined) facts.chain = args.chain
+        if (args.jp !== undefined) facts.jp = args.jp
+        hits = matchKb(entries, facts, 2)
+      }
+      if (root !== undefined) {
+        try {
+          appendFileSync(
+            join(root, 'KB-USAGE.jsonl'),
+            JSON.stringify({ ts: new Date().toISOString(), event: 'called', version, args, hits: hits.map((hit) => hit.id) }) + '\n',
+          )
+        } catch {
+          /* 日志失败不影响工具 */
+        }
+      }
+      return {
+        version,
+        total: entries.length,
+        catalog,
+        hits: hits.map((entry) => ({
+          id: entry.id,
+          title: entry.title,
+          kind: entry.kind,
+          confidence: entry.confidence,
+          body: entry.body,
+        })),
+      }
+    },
+  }))
+
+  // ---------------------------------------------------------------------
   // auto_pwa_history
   // ---------------------------------------------------------------------
   const _t_auto_pwa_history = defineTool({
@@ -4417,15 +4756,19 @@ export function apply(ctx: Context) {
         return text(lines.join('\n'))
       },
     },
-    async execute(args: { iterDir: string; configPath?: string }) {
+    async execute(
+      args: { iterDir: string; configPath?: string },
+      exec?: { agent?: { id?: string; sessionId?: string } },
+    ) {
       const fitJsonPath = `${args.iterDir}/results/fit.json`
       if (!existsSync(fitJsonPath)) {
         return { ok: true, iterDir: args.iterDir, hasFitJson: false, items: [] }
       }
       try {
+        const agentId = exec?.agent?.id ?? exec?.agent?.sessionId
         const fitJson = parseFitJson(readFileSync(fitJsonPath, 'utf8'))
         const cfg = args.configPath !== undefined ? parseConfig(readFileSync(args.configPath, 'utf8')) : undefined
-        const items = diagnoseFit(fitJson, cfg)
+        const items = diagnoseFit(fitJson, cfg, { pdg: dbWithLocal(defaultDb, resolveDigestRoot(agentId)) })
         return { ok: true, iterDir: args.iterDir, hasFitJson: true, items }
       } catch (e) {
         return { ok: false, iterDir: args.iterDir, hasFitJson: true, items: [], error: (e as Error).message }

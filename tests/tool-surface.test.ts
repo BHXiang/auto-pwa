@@ -33,7 +33,7 @@ function collect(): Def[] {
   return definitions
 }
 
-/** 规范里冻结的工具清单（24 个）。增删工具必须同时更新此表与文档。 */
+/** 规范里冻结的工具清单（25 个）。增删工具必须同时更新此表与文档。 */
 const EXPECTED_TOOLS = [
   'auto_pwa_lookup',
   'auto_pwa_decay_check',
@@ -60,6 +60,7 @@ const EXPECTED_TOOLS = [
   'auto_pwa_compare',
   'auto_pwa_loop_next',
   'auto_pwa_chain_matrix',
+  'auto_pwa_knowledge',
 ]
 
 /** 已弃用工具：描述必须以 [已弃用 开头并给出替代者。 */
@@ -90,7 +91,7 @@ const ROUTING_PAIRS: [string, string][] = [
  * 允许"全部参数可选"的工具：语义是"至少给一个"（参数规范是精简 schema，
  * 表达不了 or）。新增全可选工具必须显式登记在这里。
  */
-const ALL_OPTIONAL_OK = new Set(['auto_pwa_lookup', 'auto_pwa_validate_config', 'auto_pwa_loop_next'])
+const ALL_OPTIONAL_OK = new Set(['auto_pwa_lookup', 'auto_pwa_validate_config', 'auto_pwa_loop_next', 'auto_pwa_knowledge'])
 
 /** 全库唯一允许的弃用别名（规范名 -> 别名）。 */
 const ALIASES: { tool: string; canonical: string; alias: string }[] = [

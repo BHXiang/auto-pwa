@@ -159,6 +159,7 @@ describe('auto-pwa plugin', () => {
       'auto_pwa_iter_start',
       'auto_pwa_note',
       'auto_pwa_git_log',
+      'auto_pwa_knowledge',
       'auto_pwa_history',
       'auto_pwa_evaluate',
       'auto_pwa_diagnose',

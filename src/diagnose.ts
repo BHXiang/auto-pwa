@@ -8,7 +8,8 @@
  * Pure functions; no I/O.
  */
 import type { FitJsonView } from './fit-summary.js'
-import type { PwaConfig } from './types.js'
+import { lookupResonance } from './lookup.js'
+import type { PwaConfig, ResonanceDb } from './types.js'
 
 export interface DiagnosisItem {
   severity: 'info' | 'warn' | 'danger'
@@ -22,6 +23,11 @@ export interface DiagnoseOptions {
   correlationThreshold?: number
   /** Max flagged pairs; default 6. */
   maxCorrelationPairs?: number
+  /**
+   * PDG table for the post-fit mass-vs-measurement comparison. Optional so the
+   * pure function keeps working without a database (tests / offline callers).
+   */
+  pdg?: ResonanceDb
 }
 
 /** Is this correlation-matrix row a resonance (physical) parameter name? */
@@ -176,6 +182,54 @@ export function diagnoseFit(fitJson: FitJsonView, config?: PwaConfig, options: D
         message: `${p.name}${where !== undefined ? `（${where}）` : ''} 参数 ${p.value?.toFixed(4)} GeV 撞在边界 [${p.lower}, ${p.upper}]`,
         suggestion: '该共振态可能冗余或线形不对：考虑移除、换模型（如 Flatte），或放宽 free_range 重拟合',
       })
+    }
+  }
+
+  // Mass vs individual measurements (not just the PDG average): a fit value
+  // inside the published measurement range is *not* evidence that the result is
+  // unreliable — the average's error is not the experimental spread. This is
+  // the computed counterpart of the "mass-vs-pdg-spread" experience card.
+  if (options.pdg !== undefined) {
+    for (const p of best.params ?? []) {
+      if (p.kind !== 'resonance' || !p.name.endsWith('_mass')) continue
+      const value = p.value
+      if (typeof value !== 'number' || !Number.isFinite(value)) continue
+      const stateName = p.name.slice(0, -'_mass'.length)
+      const entry = lookupResonance(options.pdg, { name: stateName })[0]
+      if (entry === undefined) continue
+      const measurements = (entry.measurements ?? []).flatMap((m) =>
+        typeof m.value === 'number'
+          ? [{ value: m.value, year: m.year, publication: m.publication }]
+          : [],
+      )
+      if (measurements.length === 0) continue
+      const min = Math.min(...measurements.map((m) => m.value))
+      const max = Math.max(...measurements.map((m) => m.value))
+      const nearest = measurements.reduce((a, b) => (Math.abs(b.value - value) < Math.abs(a.value - value) ? b : a))
+      const nearestText = `${nearest.value.toFixed(4)}${nearest.year !== undefined ? `/${nearest.year}` : ''}`
+      const where = resonanceContext(config, stateName)
+      const prefix =
+        `${stateName}${where !== undefined ? `（${where}）` : ''} 质量拟合 ${value.toFixed(4)} GeV；` +
+        `PDG 平均 ${entry.mass.toFixed(4)}；单实验 ${min.toFixed(4)}–${max.toFixed(4)}` +
+        `（${measurements.length} 条，最近 ${nearestText}）`
+      if (value >= min && value <= max) {
+        out.push({
+          severity: 'info',
+          code: 'mass-in-measurement-range',
+          message: `${prefix} —— 落在单实验测量范围内，不构成“结果不可靠”`,
+          suggestion: '报告可写“与某次实验测量一致”；不要只用 PDG 平均值的误差判断显著性',
+        })
+      } else {
+        const dev = value - entry.mass
+        out.push({
+          severity: 'warn',
+          code: 'mass-outside-measurements',
+          message:
+            `${prefix} —— 在单实验范围之外（相对 PDG 平均 ${dev >= 0 ? '+' : ''}${(dev * 1000).toFixed(1)} MeV，` +
+            `最近测量差 ${((value - nearest.value) * 1000).toFixed(1)} MeV）`,
+          suggestion: '先查系统误差/线形/相邻态干涉；不要把“偏离平均值”直接当成“结果不可靠”',
+        })
+      }
     }
   }
 

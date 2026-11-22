@@ -1,0 +1,61 @@
+/**
+ * kb-watch：从模型的 reasoning 文本里做**确定性**的关键词匹配，决定"这一步
+ * 该不该提醒某张经验卡"。
+ *
+ * 为什么用规则而不是 subagent：reasoning 每轮都有，subagent 每轮一次 LLM 调用
+ * 太贵且在关键路径上；规则 <1ms、可单测、可回归。规则命中多个/拿不准时，
+ * 再由 subagent 复判（见 docs/kb-invocation-experiment.md）。
+ *
+ * 关键约束：
+ *  - reasoning 里如果已经在复述提示（"kb:" / "建议核对" / "经验（"），不重复触发；
+ *  - 同一段文本命中多个关键词时，取**最长**的那个（更具体）；
+ *  - 只返回一个 hit（一次注入一条）。
+ */
+
+export interface WatchRule {
+  /** 要提醒的卡片 id（必须存在于 KB，否则注入端会丢弃）。 */
+  cardId: string
+  /** 任一命中即可；统一小写比较。 */
+  keywords: string[]
+}
+
+/** 规则表：关键词来自真实的错误直觉（"不可靠""10σ""一个一个试"…）。 */
+export const DEFAULT_WATCH_RULES: WatchRule[] = [
+  { cardId: 'mass-vs-pdg-spread', keywords: ['不可靠', '偏离 pdg', 'pdg 平均', '10σ', '10 sigma'] },
+  { cardId: 'boundary-decision', keywords: ['撞边界', 'free_range 端点', '贴住边界', '贴边'] },
+  { cardId: 'hessian-decision', keywords: ['hessian 非正定', '误差不可信', '正定性'] },
+  { cardId: 'wide-mass-scan', keywords: ['一个一个试', '逐个试', '同 j^p', 'further state', '不知道是哪个态'] },
+  { cardId: 'sentinel-1e30', keywords: ['1e30', '1e+30', 'nll 异常'] },
+]
+
+export interface WatchHit {
+  cardId: string
+  keyword: string
+  /** 命中处前后各 40 字符，便于日志/人工核对。 */
+  excerpt: string
+}
+
+/**
+ * 在一段 reasoning 里找最具体的一个触发词。没有命中、或文本已在复述提示时返回 undefined。
+ */
+export function matchWatchRules(text: string, rules: readonly WatchRule[] = DEFAULT_WATCH_RULES): WatchHit | undefined {
+  if (text.trim() === '') return undefined
+  // 防自触发：只在模型**复述整条注入行**时跳过。
+  // 不能因为文本里出现 `kb:` 就跳过——真实 reasoning 经常会提到卡片 id，
+  // 那样会把所有命中都误杀（2026-11-23 实测踩过）。
+  if (text.includes('经验（建议核对）:') || text.includes('你刚才提到“')) return undefined
+  const lower = text.toLowerCase()
+  let best: { rule: WatchRule; keyword: string; index: number } | undefined
+  for (const rule of rules) {
+    for (const keyword of rule.keywords) {
+      const index = lower.indexOf(keyword)
+      if (index < 0) continue
+      if (best === undefined || keyword.length > best.keyword.length) best = { rule, keyword, index }
+    }
+  }
+  if (best === undefined) return undefined
+  const start = Math.max(0, best.index - 40)
+  const end = Math.min(text.length, best.index + best.keyword.length + 40)
+  const excerpt = text.slice(start, end).replace(/\s+/g, ' ').trim()
+  return { cardId: best.rule.cardId, keyword: best.keyword, excerpt }
+}

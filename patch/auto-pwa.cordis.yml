@@ -1,5 +1,9 @@
 # auto-pwa plugin overlay — mount the auto_pwa_* tools into any DSH profile.
 #
+# 注意：本版 DSH 直挂 .ts 会因 `.js` 说明符不被重写而报 ERR_MODULE_NOT_FOUND
+# （plugin/*.ts 里 `import '../src/x.js'` 找不到 src/x.js）。因此这里挂**编译产物**
+# lib/plugin/*.js：改完源码先 `npm run build`（再用 `npm run check:build` 确认）。
+#
 # Usage (this GUI):
 #   pnpm dsh web --patch /home/whitewash/pkgs/auto-pwa/patch/auto-pwa.cordis.yml
 #
@@ -13,17 +17,18 @@
 #                   完成通知自动唤醒下一轮、统一 job_output/job_kill）
 #   pwa-guard       config.yml 写文件单调 deny 门禁（无人硬规则）
 #   pwa-commands    /pwa-status 用户旁路观察
-#   auto-pwa        Consumer：24 个 auto_pwa_* 工具（run_fit/fit_status 走 ctx.pwaFit）
+#   auto-pwa        Consumer：25 个 auto_pwa_* 工具（run_fit/fit_status 走 ctx.pwaFit；
+#                   PWA_KB=off|catalog|pointer 控制经验库注入，默认 off）
 #
 # 依赖 DSH base bundle 自带服务：jobs（dsh-jobs-local）、tools、commands、
 # spillStore（spill-local）。
 # 插件文件必须是绝对路径（loader 从 profile 目录解析，相对路径找不到）。
 - insert:
     - id: pwa-fit-local
-      name: '/home/whitewash/pkgs/auto-pwa/plugin/pwa-fit-local.ts'
+      name: '/home/whitewash/pkgs/auto-pwa/lib/plugin/pwa-fit-local.js'
     - id: pwa-guard
-      name: '/home/whitewash/pkgs/auto-pwa/plugin/pwa-guard.ts'
+      name: '/home/whitewash/pkgs/auto-pwa/lib/plugin/pwa-guard.js'
     - id: pwa-commands
-      name: '/home/whitewash/pkgs/auto-pwa/plugin/pwa-commands.ts'
+      name: '/home/whitewash/pkgs/auto-pwa/lib/plugin/pwa-commands.js'
     - id: auto-pwa
-      name: '/home/whitewash/pkgs/auto-pwa/plugin/auto-pwa.ts'
+      name: '/home/whitewash/pkgs/auto-pwa/lib/plugin/auto-pwa.js'
