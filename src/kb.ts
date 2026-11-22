@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseDocument } from 'yaml'
+import { matchWatchRules } from './kb-watch.js'
 
 export type KbKind = 'playbook' | 'card'
 export type KbScope = 'general' | 'group' | 'analysis'
@@ -298,4 +299,29 @@ export function kbVersion(entries: readonly KbEntry[]): string {
   const hash = createHash('sha256')
   for (const entry of entries) hash.update(`${entry.id}\u0000${entry.confidence}\u0000${entry.body}\u0000`)
   return hash.digest('hex').slice(0, 12)
+}
+
+/**
+ * `run_fit` 两阶段提交的候选召回：先按**当前状态**（when 命中），再按**意图**
+ * 的关键词（watcher 规则）。只负责"可能相关"，语义判断留给模型。
+ */
+export function selectReviewCandidates(
+  entries: readonly KbEntry[],
+  facts: KbFacts,
+  intent: string,
+  limit = 3,
+): KbEntry[] {
+  const picked: KbEntry[] = []
+  const seen = new Set<string>()
+  const add = (entry: KbEntry | undefined): void => {
+    if (entry === undefined || seen.has(entry.id) || picked.length >= limit) return
+    seen.add(entry.id)
+    picked.push(entry)
+  }
+  for (const entry of matchKb(entries, facts, limit)) add(entry)
+  if (intent.trim() !== '') {
+    const hit = matchWatchRules(intent)
+    if (hit !== undefined) add(entries.find((entry) => entry.id === hit.cardId))
+  }
+  return picked
 }

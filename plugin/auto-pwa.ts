@@ -91,7 +91,7 @@ import { modelBaselineFold, naiveAnswers,
   strictDeltaWarning,
 } from '../src/memory-fold.js'
 import { buildStateDigest, type DigestLoopState } from '../src/state-digest.js'
-import { buildKbDigest, kbVersion, loadKb, matchKb, mergeKbLayers, renderKbCatalog, type KbEntry, type KbFacts } from '../src/kb.js'
+import { buildKbDigest, kbVersion, loadKb, matchKb, mergeKbLayers, renderKbCatalog, selectReviewCandidates, type KbEntry, type KbFacts } from '../src/kb.js'
 import { matchWatchRules, type WatchHit } from '../src/kb-watch.js'
 import { excerpt, matchName, nameVariants } from '../src/name-key.js'
 import { AttemptLog, needsEvaluation, summarizeAttempts } from '../src/attempt-log.js'
@@ -1079,6 +1079,53 @@ function kbFactsFromFit(fitPath: string | undefined, loopState?: DigestLoopState
     /* 事实算不出来就不提示 */
   }
   return facts
+}
+
+/** 分析目录下最新一份 results/fit.json（用于 run_fit 复核的事实）。 */
+function latestFitPathInRoot(root: string): string | undefined {
+  for (const dir of [...listIterations(join(root, 'iterations'))].reverse()) {
+    const path = join(dir, 'results', 'fit.json')
+    if (existsSync(path)) return path
+  }
+  return undefined
+}
+
+/** run_fit 两阶段复核是否启用：跟随 KB 臂（默认 off 时不打扰正常拟合）。 */
+function kbReviewEnabled(): boolean {
+  return kbArmFromEnv() !== 'off' || watchEnabled()
+}
+
+interface FitKbReview {
+  root: string
+  candidates: KbEntry[]
+}
+
+/** 召回"可能相关"的经验；不做语义判断（判断留给模型）。没有候选就返回 undefined。 */
+function buildFitKbReview(iterDir: string, intent: string): FitKbReview | undefined {
+  if (!kbReviewEnabled()) return undefined
+  const root = analysisRootOf(iterDir)
+  const entries = loadKbFor(root)
+  if (entries.length === 0) return undefined
+  const facts = kbFactsFromFit(latestFitPathInRoot(root), undefined)
+  const candidates = selectReviewCandidates(entries, facts, intent, 3)
+  return candidates.length === 0 ? undefined : { root, candidates }
+}
+
+function logFitReview(
+  root: string,
+  iterDir: string,
+  intent: string,
+  candidates: readonly KbEntry[],
+  confirmed: boolean,
+  rationale: string | undefined,
+): void {
+  logWatchEvent(root, {
+    event: confirmed ? 'run-fit-kb-confirmed' : 'run-fit-kb-review',
+    iterDir,
+    intent,
+    candidates: candidates.map((entry) => entry.id),
+    ...(rationale !== undefined && rationale.trim() !== '' ? { rationale } : {}),
+  })
 }
 
 /** 同一指针只在变化时记一次，避免每轮刷日志。 */
@@ -5063,6 +5110,9 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
       timeoutMin: { type: 'integer', description: '超时分钟数（默认无；target=cpu 时默认 30）' },
       timeoutMs: { type: 'integer', description: '[已弃用别名，用 timeoutMin] 超时毫秒' },
       preflight: { type: 'boolean', description: '只做 config gate + 宿主 GPU/SLURM 探测 + 目标解析，不提交（用于先看结论）' },
+      intent: { type: 'string', description: '本次拟合的意图（一句话）；KB 两阶段复核用它召回相关经验' },
+      confirmed: { type: 'boolean', description: '已读过 KB 候选并确认继续；首次调用若有候选会先返回候选、不提交' },
+      rationale: { type: 'string', description: '为什么候选适用/不适用（confirmed=true 时建议写）；写入 KB-USAGE 便于复现' },
     },
     output: {
       schema: {
@@ -5070,7 +5120,7 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
         additionalProperties: false,
         properties: {
           jobId: { type: 'string', required: true },
-          state: { type: 'string', required: true, enum: ['running', 'done', 'failed', 'canceled'] },
+          state: { type: 'string', required: true, enum: ['running', 'done', 'failed', 'canceled', 'needs_review'] },
           logPath: { type: 'string', required: true },
           transport: { type: 'string', enum: ['local', 'slurm'] },
           target: { type: 'string', enum: ['cpu', 'gpu', 'slurm', 'script'] },
@@ -5089,6 +5139,26 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
             },
           },
           error: { type: 'string' },
+          kbReview: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              candidates: {
+                type: 'array',
+                required: true,
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: {
+                    id: { type: 'string', required: true },
+                    title: { type: 'string', required: true },
+                    body: { type: 'string', required: true },
+                  },
+                },
+              },
+              question: { type: 'string', required: true },
+            },
+          },
           ...gateOutputFields,
         },
       },
@@ -5103,8 +5173,15 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
         jobScriptInstalled?: boolean
         runScript?: string
         preflight?: { gpu: string; slurm: boolean; transport: string; target?: string; reason?: string }
+        kbReview?: { candidates: { id: string; title: string; body: string }[]; question: string }
         gate?: { ok: boolean; report: string }
-      }) => text(value.error
+      }) => text(value.kbReview !== undefined
+        ? `未提交（KB 复核）：有 ${value.kbReview.candidates.length} 条可能相关的经验，先读再决定：\n` +
+          value.kbReview.candidates
+            .map((c) => `- kb:${c.id} — ${c.title}\n${c.body.split('\n').slice(0, 8).join('\n')}`)
+            .join('\n\n') +
+          `\n\n${value.kbReview.question}\n${value.gate?.report ?? ''}`
+        : value.error
         ? `拟合提交失败: ${value.error}\n${value.gate?.report ?? ''}`
         : value.preflight !== undefined
           ? `预检（未提交）: host GPU = ${value.preflight.gpu}; SLURM clients = ${value.preflight.slurm ? 'available' : 'missing'}` +
@@ -5137,6 +5214,9 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
         timeoutMin?: number
         timeoutMs?: number
         preflight?: boolean
+        intent?: string
+        confirmed?: boolean
+        rationale?: string
       },
       exec,
     ) {
@@ -5242,6 +5322,42 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
           logPath: join(args.iterDir, 'fit.log'),
           error: `跑前门禁拒绝（${gate.errors.length} errors）：${gate.errors.map((e) => `${e.code}: ${e.message}`).join(' | ')}`,
           gate: { ok: false, report: gate.report, errors: gate.errors, warnings: gate.warnings, configMd5: gate.gate.configMd5 },
+        }
+      }
+
+      // ---- 3.5) KB 两阶段复核：有候选且未确认 → 不提交，先让模型读 --------
+      if (args.preflight !== true) {
+        const review = buildFitKbReview(args.iterDir, args.intent ?? '')
+        if (review !== undefined) {
+          logFitReview(
+            review.root,
+            args.iterDir,
+            args.intent ?? '',
+            review.candidates,
+            args.confirmed === true,
+            args.rationale,
+          )
+          if (args.confirmed !== true) {
+            return {
+              jobId: '',
+              state: 'needs_review' as const,
+              logPath: join(args.iterDir, 'fit.log'),
+              transport,
+              target,
+              kbReview: {
+                candidates: review.candidates.map((entry) => ({ id: entry.id, title: entry.title, body: entry.body })),
+                question:
+                  '这些经验是否适用于本次拟合？不适用/已处理 → 带 confirmed:true + rationale 再调一次；适用 → 先按它改配置再提交。无候选时不会拦。',
+              },
+              gate: {
+                ok: true,
+                report: gate.report,
+                errors: gate.errors,
+                warnings: gate.warnings,
+                configMd5: gate.gate.configMd5,
+              },
+            }
+          }
         }
       }
 

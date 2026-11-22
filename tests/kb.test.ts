@@ -171,3 +171,24 @@ describe('kb 加载', () => {
     }
   })
 })
+
+describe('kb 两阶段提交召回', () => {
+  it('状态命中 + 意图命中合并去重，最多 limit 条', async () => {
+    const { selectReviewCandidates } = await import('../src/kb.js')
+    const mk = (id: string, title: string, when: KbEntry['when']): KbEntry => ({
+      id, title, kind: 'card', scope: 'group', confidence: 'reviewed', when, body: '', path: '/x',
+    })
+    const entries = [
+      mk('boundary-decision', '撞边界', { codes: ['param-at-boundary'] }),
+      mk('hessian-decision', 'Hessian', { codes: ['hessian-indefinite'] }),
+      mk('mass-vs-pdg-spread', '质量', {}),
+    ]
+    const got = selectReviewCandidates(
+      entries,
+      { codes: ['param-at-boundary'] },
+      '这个 Hessian 非正定，误差不可信',
+      3,
+    )
+    expect(got.map((e) => e.id)).toEqual(['boundary-decision', 'hessian-decision'])
+  })
+})

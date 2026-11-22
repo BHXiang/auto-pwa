@@ -1120,6 +1120,46 @@ describe('auto-pwa harness wiring (ctx.jobs / guard / token-meter)', () => {
     }
   })
 
+  it('auto_pwa_run_fit 有 KB 候选且未确认时先返回候选、不提交；confirmed 后才提交', async () => {
+    const h = harnessCtx()
+    const dir = mkdtempSync(join(tmpdir(), 'dsh-pwa-runfit-kb-'))
+    const savedKb = process.env.PWA_KB
+    const savedDir = process.env.PWA_KB_DIR
+    try {
+      writeFileSync(join(dir, 'config.yml'), GATE_CONFIG)
+      mkdirSync(join(dir, 'kb', 'playbooks'), { recursive: true })
+      writeFileSync(
+        join(dir, 'kb', 'playbooks', 'boundary.md'),
+        `---\nid: boundary-decision\ntitle: 边界\nconfidence: reviewed\nwhen:\n  codes: [param-at-boundary]\n---\n放宽/固定/删。`,
+      )
+      process.env.PWA_KB = 'pointer'
+      process.env.PWA_KB_DIR = join(dir, 'no-personal')
+
+      const first = (await run(h, 'auto_pwa_run_fit', { iterDir: dir, intent: '参数撞边界，先放宽' }, { agent: { id: 'sess-kb' } })) as {
+        state: string
+        kbReview?: { candidates: { id: string }[] }
+      }
+      expect(first.state).toBe('needs_review')
+      expect(first.kbReview?.candidates.map((c) => c.id)).toEqual(['boundary-decision'])
+      expect(h.submits).toEqual([])
+
+      const second = (await run(h, 'auto_pwa_run_fit', {
+        iterDir: dir,
+        intent: '参数撞边界，先放宽',
+        confirmed: true,
+        rationale: '不适用：先修 Hessian',
+      }, { agent: { id: 'sess-kb' } })) as { state: string }
+      expect(second.state).toBe('running')
+      expect(h.submits).toHaveLength(1)
+    } finally {
+      if (savedKb === undefined) delete process.env.PWA_KB
+      else process.env.PWA_KB = savedKb
+      if (savedDir === undefined) delete process.env.PWA_KB_DIR
+      else process.env.PWA_KB_DIR = savedDir
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('auto_pwa_run_fit on a LOCAL machine ignores jobScript (no job.sh, no sbatch, target=cpu)', async () => {
     const h = harnessCtx() // no transport -> local
     const dir = mkdtempSync(join(tmpdir(), 'dsh-pwa-runfit-local-'))
