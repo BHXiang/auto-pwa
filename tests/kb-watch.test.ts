@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { matchWatchRules } from '../src/kb-watch.js'
+import { matchWatchRules, loadWatchRules } from '../src/kb-watch.js'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 describe('kb-watch 关键词匹配', () => {
   it('mass 的 10σ 直觉 → mass-vs-pdg-spread', () => {
@@ -32,5 +35,31 @@ describe('kb-watch 关键词匹配', () => {
   it('没有关键词 / 空文本 → 不触发（健康状态不误报）', () => {
     expect(matchWatchRules('下一步跑 evaluate 看 pull 分布，然后写 note。')).toBeUndefined()
     expect(matchWatchRules('')).toBeUndefined()
+  })
+})
+
+describe('kb-watch 反重子规则 + 数据驱动规则', () => {
+  it('反重子/宇称反号 → antibaryon-parity', () => {
+    const hit = matchWatchRules('这条链是 K- + Lambdabar，中间态是反重子，PDG 的 P 要反号，不能直接抄 N1650 的 P=-1。')
+    expect(hit?.cardId).toBe('antibaryon-parity')
+  })
+
+  it('watch-rules.json 可以覆盖/追加规则（不用重新编译）', () => {
+    const root = mkdtempSync(join(tmpdir(), 'kb-watch-rules-'))
+    try {
+      writeFileSync(join(root, 'watch-rules.json'), JSON.stringify({
+        rules: [{ cardId: 'custom-card', keywords: ['自定义触发词'] }],
+      }))
+      const rules = loadWatchRules(root)
+      expect(rules.some((r) => r.cardId === 'custom-card')).toBe(true)
+      expect(rules.some((r) => r.cardId === 'antibaryon-parity')).toBe(true)
+      expect(matchWatchRules('这里出现自定义触发词', rules)?.cardId).toBe('custom-card')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('没有 watch-rules.json 时回退默认规则', () => {
+    expect(loadWatchRules('/nonexistent').some((r) => r.cardId === 'antibaryon-parity')).toBe(true)
   })
 })

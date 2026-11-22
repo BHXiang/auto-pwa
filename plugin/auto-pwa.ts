@@ -92,7 +92,7 @@ import { modelBaselineFold, naiveAnswers,
 } from '../src/memory-fold.js'
 import { buildStateDigest, type DigestLoopState } from '../src/state-digest.js'
 import { buildKbDigest, kbVersion, loadKb, matchKb, mergeKbLayers, renderKbCatalog, selectReviewCandidates, type KbEntry, type KbFacts } from '../src/kb.js'
-import { matchWatchRules, type WatchHit } from '../src/kb-watch.js'
+import { loadWatchRules, matchWatchRules, type WatchHit } from '../src/kb-watch.js'
 import { excerpt, matchName, nameVariants } from '../src/name-key.js'
 import { AttemptLog, needsEvaluation, summarizeAttempts } from '../src/attempt-log.js'
 import { memoryArmFromEnv, renderDiaryText } from '../src/memory-arm.js'
@@ -1525,10 +1525,10 @@ export function apply(ctx: Context) {
           .filter((block) => block?.type === 'reasoning' && typeof block.text === 'string')
           .map((block) => block.text!)
           .join('\n')
-        const hit = matchWatchRules(reasoning)
+        const knownRoot = resolveDigestRoot(sessionId)
+        const hit = matchWatchRules(reasoning, loadWatchRules(knownRoot))
         if (hit !== undefined) {
           const pending = { hit, at: Date.now() }
-          const knownRoot = resolveDigestRoot(sessionId)
           if (knownRoot !== undefined) armWatch(sessionId, pending, knownRoot)
           else lastWatchBySession.set(sessionId, pending)
         }

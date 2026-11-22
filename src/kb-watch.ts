@@ -12,6 +12,9 @@
  *  - 只返回一个 hit（一次注入一条）。
  */
 
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 export interface WatchRule {
   /** 要提醒的卡片 id（必须存在于 KB，否则注入端会丢弃）。 */
   cardId: string
@@ -26,6 +29,22 @@ export const DEFAULT_WATCH_RULES: WatchRule[] = [
   { cardId: 'hessian-decision', keywords: ['hessian 非正定', '误差不可信', '正定性'] },
   { cardId: 'wide-mass-scan', keywords: ['一个一个试', '逐个试', '同 j^p', 'further state', '不知道是哪个态'] },
   { cardId: 'sentinel-1e30', keywords: ['1e30', '1e+30', 'nll 异常'] },
+  {
+    cardId: 'antibaryon-parity',
+    keywords: [
+      '反重子',
+      '反粒子',
+      'anti-baryon',
+      'lambdabar',
+      'pbar',
+      'nbar',
+      'p 反号',
+      '宇称反号',
+      'pdgid 负',
+      'pdgid 为负',
+      '重子数',
+    ],
+  },
 ]
 
 export interface WatchHit {
@@ -58,4 +77,30 @@ export function matchWatchRules(text: string, rules: readonly WatchRule[] = DEFA
   const end = Math.min(text.length, best.index + best.keyword.length + 40)
   const excerpt = text.slice(start, end).replace(/\s+/g, ' ').trim()
   return { cardId: best.rule.cardId, keyword: best.keyword, excerpt }
+}
+
+/**
+ * 读 `<analysis>/watch-rules.json` 覆盖/追加规则（文件里同 cardId 覆盖默认）。
+ * 这样加一条关键词规则只要改 JSON，不用重新编译/重启。
+ */
+export function loadWatchRules(root?: string): WatchRule[] {
+  if (root === undefined) return DEFAULT_WATCH_RULES
+  const path = join(root, 'watch-rules.json')
+  if (!existsSync(path)) return DEFAULT_WATCH_RULES
+  try {
+    const raw = JSON.parse(readFileSync(path, 'utf8')) as { rules?: unknown }
+    const list = Array.isArray(raw.rules) ? raw.rules : []
+    const extra: WatchRule[] = []
+    for (const item of list) {
+      const record = item as { cardId?: unknown; keywords?: unknown }
+      if (typeof record.cardId !== 'string' || !Array.isArray(record.keywords)) continue
+      const keywords = record.keywords.filter((k): k is string => typeof k === 'string' && k.trim() !== '')
+      if (keywords.length > 0) extra.push({ cardId: record.cardId, keywords })
+    }
+    const byCard = new Map(DEFAULT_WATCH_RULES.map((rule) => [rule.cardId, rule]))
+    for (const rule of extra) byCard.set(rule.cardId, rule)
+    return [...byCard.values()]
+  } catch {
+    return DEFAULT_WATCH_RULES
+  }
 }
