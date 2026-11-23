@@ -101,3 +101,39 @@ describe('test-only watcher 触发词（N(1650)/R_KLbar 失败路径）', () => 
     }
   })
 })
+
+describe('watch 规则分层（个人/组级 + 分析级）', () => {
+  it('读个人 watch-rules.json；分析级覆盖同 cardId', () => {
+    const personal = mkdtempSync(join(tmpdir(), 'kb-watch-personal-'))
+    const root = mkdtempSync(join(tmpdir(), 'kb-watch-analysis-'))
+    const saved = process.env.PWA_KB_DIR
+    try {
+      writeFileSync(
+        join(personal, 'watch-rules.json'),
+        JSON.stringify({ rules: [
+          { cardId: 'personal-card', keywords: ['个人触发'] },
+          { cardId: 'shared-card', keywords: ['personal'] },
+        ] }),
+      )
+      writeFileSync(
+        join(root, 'watch-rules.json'),
+        JSON.stringify({ rules: [
+          { cardId: 'analysis-card', keywords: ['分析触发'] },
+          { cardId: 'shared-card', keywords: ['analysis'] },
+        ] }),
+      )
+      process.env.PWA_KB_DIR = personal
+      const rules = loadWatchRules(root)
+      const ids = rules.map((rule) => rule.cardId)
+      expect(ids).toContain('personal-card')
+      expect(ids).toContain('analysis-card')
+      expect(rules.find((rule) => rule.cardId === 'shared-card')?.keywords).toEqual(['analysis'])
+      expect(matchWatchRules('这里说分析触发', rules)?.cardId).toBe('analysis-card')
+    } finally {
+      if (saved === undefined) delete process.env.PWA_KB_DIR
+      else process.env.PWA_KB_DIR = saved
+      rmSync(personal, { recursive: true, force: true })
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})

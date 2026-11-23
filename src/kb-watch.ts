@@ -14,6 +14,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
 
 export interface WatchRule {
   /** 要提醒的卡片 id（必须存在于 KB，否则注入端会丢弃）。 */
@@ -114,27 +115,50 @@ function parseRuleList(list: unknown, testOnly: boolean): WatchRule[] {
  * 这是给实验/回归用的**失败路径触发词**（例如 AI 可能写 `N(1650)` 而不是
  * `Nbar(1650)`），不要混进生产规则；文件里有 `note` 说明用途。
  */
-export function loadWatchRules(root?: string): WatchRule[] {
-  if (root === undefined) return DEFAULT_WATCH_RULES
-  let merged: WatchRule[] = [...DEFAULT_WATCH_RULES]
-  const prodPath = join(root, 'watch-rules.json')
-  if (existsSync(prodPath)) {
-    try {
-      const raw = JSON.parse(readFileSync(prodPath, 'utf8')) as { rules?: unknown }
-      const byCard = new Map(merged.map((rule) => [rule.cardId, rule]))
-      for (const rule of parseRuleList(raw.rules, false)) byCard.set(rule.cardId, rule)
-      merged = [...byCard.values()]
-    } catch {
-      /* 坏文件不拦；用默认规则 */
-    }
+function readProdRules(path: string): WatchRule[] {
+  try {
+    const raw = JSON.parse(readFileSync(path, 'utf8')) as { rules?: unknown }
+    return parseRuleList(raw.rules, false)
+  } catch {
+    return []
   }
-  const testPath = join(root, 'watch-rules.test.json')
-  if (existsSync(testPath)) {
-    try {
-      const raw = JSON.parse(readFileSync(testPath, 'utf8')) as { testOnly?: unknown; rules?: unknown }
-      if (raw.testOnly === true) merged.push(...parseRuleList(raw.rules, true))
-    } catch {
-      /* 坏测试文件忽略；生产规则不受影响 */
+}
+
+/** 个人/组级规则文件：跟随 PWA_KB_DIR，默认 ~/.config/auto-pwa/kb/watch-rules.json。 */
+function personalRulesPath(): string {
+  const dir = process.env.PWA_KB_DIR ?? join(homedir(), '.config', 'auto-pwa', 'kb')
+  return join(dir, 'watch-rules.json')
+}
+
+/**
+ * 规则按 [default, personal, analysis] 合并，后者覆盖同 cardId；**每次
+ * assistant/message 调用都重新读盘**，所以改 `watch-rules.json` 不需要重启。
+ *
+ * `<analysis>/watch-rules.test.json` 仍只用于实验，必须显式 `"testOnly": true`。
+ */
+export function loadWatchRules(root?: string): WatchRule[] {
+  let merged: WatchRule[] = [...DEFAULT_WATCH_RULES]
+  const personal = personalRulesPath()
+  if (existsSync(personal)) {
+    const byCard = new Map(merged.map((rule) => [rule.cardId, rule]))
+    for (const rule of readProdRules(personal)) byCard.set(rule.cardId, rule)
+    merged = [...byCard.values()]
+  }
+  if (root !== undefined) {
+    const prodPath = join(root, 'watch-rules.json')
+    if (existsSync(prodPath)) {
+      const byCard = new Map(merged.map((rule) => [rule.cardId, rule]))
+      for (const rule of readProdRules(prodPath)) byCard.set(rule.cardId, rule)
+      merged = [...byCard.values()]
+    }
+    const testPath = join(root, 'watch-rules.test.json')
+    if (existsSync(testPath)) {
+      try {
+        const raw = JSON.parse(readFileSync(testPath, 'utf8')) as { testOnly?: unknown; rules?: unknown }
+        if (raw.testOnly === true) merged.push(...parseRuleList(raw.rules, true))
+      } catch {
+        /* 坏测试文件忽略；生产规则不受影响 */
+      }
     }
   }
   return merged
