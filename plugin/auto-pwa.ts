@@ -21,6 +21,7 @@
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { Context } from '@deepseek-ai/cordis'
 import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { defaultDb, dbIntegrity, pdgProvider } from '../src/db.js'
@@ -1124,12 +1125,19 @@ function logFitReview(
   confirmed: boolean,
   rationale: string | undefined,
 ): void {
+  const hasRationale = rationale !== undefined && rationale.trim() !== ''
+  const outcome = confirmed && hasRationale
+    ? /不适用|忽略|无关|not applicable|not relevant/i.test(rationale)
+      ? 'ignored'
+      : 'applied'
+    : undefined
   logWatchEvent(root, {
     event: confirmed ? 'run-fit-kb-confirmed' : 'run-fit-kb-review',
     iterDir,
     intent,
     candidates: candidates.map((entry) => entry.id),
-    ...(rationale !== undefined && rationale.trim() !== '' ? { rationale } : {}),
+    ...(hasRationale ? { rationale } : {}),
+    ...(outcome !== undefined ? { outcome } : {}),
   })
 }
 
@@ -1215,7 +1223,31 @@ function logWatchEvent(analysisRoot: string, payload: Record<string, unknown>): 
 }
 
 /** 把一条命中绑定到 session + 分析目录；同 session 的旧暂存丢弃。 */
+function watchPhaseOf(analysisRoot: string): string | undefined {
+  try {
+    return loadLoopState(join(analysisRoot, 'iterations'))?.phase
+  } catch {
+    return undefined
+  }
+}
+
+/** `done` 阶段不再注入；未知阶段（没有 .loop-state.json）保持兼容，照常 arm。 */
+function watchPhaseAllows(analysisRoot: string): boolean {
+  const phase = watchPhaseOf(analysisRoot)
+  return phase === undefined || phase === 'propose' || phase === 'evaluate'
+}
+
 function armWatch(sessionId: string, pending: LastWatch, analysisRoot: string): void {
+  if (!watchPhaseAllows(analysisRoot)) {
+    logWatchEvent(analysisRoot, {
+      event: 'watch-suppressed',
+      sessionId,
+      cardId: pending.hit.cardId,
+      keyword: pending.hit.keyword,
+      phase: watchPhaseOf(analysisRoot),
+    })
+    return
+  }
   pendingWatchBySession.set(sessionId, { ...pending, root: analysisRoot })
   lastWatchBySession.delete(sessionId)
   logWatchEvent(analysisRoot, {
@@ -4164,6 +4196,169 @@ export function apply(ctx: Context) {
         }
       }
       return { version, total: entries.length, catalog, roots, mode, hits }
+    },
+  }))
+
+  // ---------------------------------------------------------------------
+  // auto_pwa_remember
+  // ---------------------------------------------------------------------
+  ctx.tools.register(defineTool({
+    name: 'auto_pwa_remember',
+    description: '把本分析的一条经验写成 analysis-scope 卡（draft）+ watch 规则；只在本分析生效，不自动升组。',
+    parameters: {
+      analysisRoot: { type: 'string', required: true, description: '分析目录绝对路径' },
+      title: { type: 'string', required: true, description: '一句话标题（条件/现象）' },
+      body: { type: 'string', required: true, description: '3–6 行：条件 → 做法 → 结果' },
+      evidence: { type: 'string', required: true, description: '证据（如 iter-007, ΔNLL=-14.0）；必填，防止无根据记忆' },
+      when: { type: 'object', additionalProperties: true, description: '可选状态条件：phase/codes/chain/jp（KbWhen 字段）' },
+      keywords: { type: 'array', items: { type: 'string' }, description: '可选 watcher 触发词；为空则只写卡、不写规则' },
+      id: { type: 'string', description: '可选 id；省略时按标题生成' },
+      iter: { type: 'integer', description: '所属迭代号；省略时取最新 iter-N' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ok: { type: 'boolean', required: true },
+          cardId: { type: 'string', required: true },
+          cardPath: { type: 'string', required: true },
+          rulePath: { type: 'string' },
+          iter: { type: 'integer', required: true },
+          warnings: { type: 'array', items: { type: 'string' }, required: true },
+          error: { type: 'string' },
+        },
+      },
+      render: (_args: unknown, value: {
+        ok: boolean
+        cardId: string
+        cardPath: string
+        rulePath?: string
+        iter: number
+        warnings: string[]
+        error?: string
+      }) => text(value.ok
+        ? `已写入分析记忆 kb:${value.cardId}（iter-${value.iter}）\n卡片: ${value.cardPath}` +
+          (value.rulePath !== undefined ? `\n规则: ${value.rulePath}` : '\n（未给 keywords，只写卡）') +
+          (value.warnings.length > 0 ? `\n[warn] ${value.warnings.join(' | ')}` : '')
+        : `记忆写入失败: ${value.error ?? 'unknown'}${value.warnings.length > 0 ? `\n[warn] ${value.warnings.join(' | ')}` : ''}`),
+    },
+    async execute(args: {
+      analysisRoot: string
+      title: string
+      body: string
+      evidence: string
+      when?: Record<string, unknown>
+      keywords?: string[]
+      id?: string
+      iter?: number
+    }) {
+      const root = args.analysisRoot
+      const title = args.title.trim()
+      const body = args.body.trim()
+      const evidence = args.evidence.trim()
+      if (root.trim() === '' || title === '' || body === '') {
+        return { ok: false, cardId: '', cardPath: '', iter: 0, warnings: [], error: 'analysisRoot/title/body 不能为空' }
+      }
+      if (evidence === '') {
+        return { ok: false, cardId: '', cardPath: '', iter: 0, warnings: [], error: 'evidence 必填：没有证据的分析记忆不允许写入' }
+      }
+      const iterations = listIterations(join(root, 'iterations'))
+      const last = iterations[iterations.length - 1]
+      const match = last === undefined ? null : /iter-(\d+)/.exec(last)
+      const iter = args.iter ?? (match === null ? 0 : Number(match[1]))
+      const cardsDir = join(root, 'kb', 'cards')
+      const autoCount = existsSync(cardsDir)
+        ? readdirSync(cardsDir).filter((f) => f.endsWith('.md')).filter((f) => {
+            try {
+              const content = readFileSync(join(cardsDir, f), 'utf8')
+              return /"author"\s*:\s*"auto"/.test(content) && new RegExp(`"iter"\\s*:\\s*${iter}\\b`).test(content)
+            } catch {
+              return false
+            }
+          }).length
+        : 0
+      if (autoCount >= 3) {
+        return {
+          ok: false,
+          cardId: '',
+          cardPath: '',
+          iter,
+          warnings: [],
+          error: `iter-${iter} 的自动记忆已达 3 条上限；先复核/删除旧记忆`,
+        }
+      }
+      const slug = title.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'memory'
+      const id = args.id?.trim() !== '' && args.id !== undefined
+        ? args.id.trim()
+        : `mem-${slug}-${createHash('sha1').update(`${title}\u0000${Date.now()}`).digest('hex').slice(0, 6)}`
+      if (/[\\/]|^\.\.?$/.test(id)) {
+        return { ok: false, cardId: '', cardPath: '', iter, warnings: [], error: `非法 id: ${id}` }
+      }
+      const cardPath = join(cardsDir, `${id}.md`)
+      if (existsSync(cardPath)) {
+        return { ok: false, cardId: id, cardPath, iter, warnings: [], error: `卡片已存在: ${cardPath}（请换 id 或先删除）` }
+      }
+      const when = args.when !== undefined && typeof args.when === 'object' && !Array.isArray(args.when) ? args.when : {}
+      const keywords = (args.keywords ?? []).map((k) => k.trim()).filter((k) => k !== '').slice(0, 12)
+      const front = {
+        id,
+        title,
+        kind: 'card',
+        scope: 'analysis',
+        confidence: 'draft',
+        ...(Object.keys(when).length > 0 ? { when } : {}),
+        evidence,
+        author: 'auto',
+        iter,
+        createdAt: new Date().toISOString(),
+      }
+      try {
+        mkdirSync(cardsDir, { recursive: true })
+        const tmp = `${cardPath}.tmp-${process.pid}`
+        writeFileSync(tmp, `---\n${JSON.stringify(front, null, 2)}\n---\n\n${body}\n`)
+        renameSync(tmp, cardPath)
+      } catch (error) {
+        return { ok: false, cardId: id, cardPath, iter, warnings: [], error: `写卡失败: ${(error as Error).message}` }
+      }
+      let rulePath: string | undefined
+      if (keywords.length > 0) {
+        rulePath = join(root, 'watch-rules.json')
+        try {
+          let raw: Record<string, unknown> = {}
+          if (existsSync(rulePath)) {
+            const parsed = JSON.parse(readFileSync(rulePath, 'utf8')) as unknown
+            if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) raw = parsed as Record<string, unknown>
+          }
+          const existing = Array.isArray(raw.rules) ? raw.rules : []
+          const rules = existing.filter((rule) => {
+            const record = rule as { cardId?: unknown }
+            return record.cardId !== id
+          })
+          rules.push({ cardId: id, keywords })
+          const tmp = `${rulePath}.tmp-${process.pid}`
+          writeFileSync(tmp, JSON.stringify({ ...raw, rules }, null, 2) + '\n')
+          renameSync(tmp, rulePath)
+        } catch (error) {
+          return { ok: false, cardId: id, cardPath, iter, warnings: [], error: `写规则失败: ${(error as Error).message}` }
+        }
+      }
+      try {
+        appendFileSync(
+          join(root, 'KB-USAGE.jsonl'),
+          JSON.stringify({ ts: new Date().toISOString(), event: 'remembered', cardId: id, iter, keywords, evidence }) + '\n',
+        )
+      } catch {
+        /* 日志失败不影响记忆 */
+      }
+      return {
+        ok: true,
+        cardId: id,
+        cardPath,
+        ...(rulePath !== undefined ? { rulePath } : {}),
+        iter,
+        warnings: keywords.length === 0 ? ['未给 keywords：只写卡，不写 watcher 规则'] : [],
+      }
     },
   }))
 

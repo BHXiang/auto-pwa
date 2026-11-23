@@ -184,3 +184,53 @@ describe('auto_pwa_knowledge 检索模式（Phase 0）', () => {
     }
   })
 })
+
+describe('auto_pwa_remember（分析级记忆）', () => {
+  it('写 analysis 卡 + watch 规则；knowledge 立刻可查；无 evidence 拒绝', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'kb-remember-'))
+    try {
+      writeFileSync(join(root, 'init_config.yml'), '')
+      mkdirSync(join(root, 'iterations', 'iter-000'), { recursive: true })
+      const tool = collect().find((def) => def.name === 'auto_pwa_remember')!
+      expect(tool).toBeDefined()
+      const out = (await tool.execute({
+        analysisRoot: root,
+        title: 'KK 高端钉窄 → K1 宽度撞 2.0',
+        body: 'KK 高端钉窄时 K1 宽度撞 2.0；补 φ(2170)/K4(2045) 后回到 0.68–0.73。',
+        evidence: 'iter-000, ΔNLL=-14.0',
+        when: { phase: ['propose'], chain: 'R_KK' },
+        keywords: ['K1 宽度 2.0', 'KK 高端'],
+        iter: 0,
+      }, { agent: { id: 'a' } })) as {
+        ok: boolean
+        cardId: string
+        cardPath: string
+        rulePath?: string
+      }
+      expect(out.ok).toBe(true)
+      expect(existsSync(out.cardPath)).toBe(true)
+      const rules = JSON.parse(readFileSync(join(root, 'watch-rules.json'), 'utf8')) as {
+        rules: { cardId: string; keywords: string[] }[]
+      }
+      expect(rules.rules.some((rule) => rule.cardId === out.cardId && rule.keywords.includes('K1 宽度 2.0'))).toBe(true)
+
+      const knowledge = collect().find((def) => def.name === 'auto_pwa_knowledge')!
+      const found = (await knowledge.execute(
+        { analysisRoot: root, text: 'KK 高端', topK: 2 },
+        { agent: { id: 'a' } },
+      )) as { hits: { id: string }[] }
+      expect(found.hits.map((hit) => hit.id)).toContain(out.cardId)
+
+      const bad = (await tool.execute({
+        analysisRoot: root,
+        title: 'x',
+        body: 'y',
+        evidence: '',
+        iter: 0,
+      }, { agent: { id: 'a' } })) as { ok: boolean }
+      expect(bad.ok).toBe(false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})

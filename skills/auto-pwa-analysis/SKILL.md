@@ -77,6 +77,7 @@ description: 'Use when performing partial wave analysis (分波分析) with the 
 | 4 体拓扑/候选/剪枝的尝试矩阵 | `auto_pwa_chain_matrix`（advisory） | 只靠记忆说“都试过了” |
 | 查历史 / 能否复现 | `auto_pwa_history`（结论）/ `auto_pwa_git_log`（配置与 commit） | — |
 | 遇到已知失败模式 / 想查经验 | `auto_pwa_knowledge`（playbook/card，**建议不覆盖门禁**） | 把经验当命令；反复试错 |
+| 迭代结束想记住本分析经验 | `auto_pwa_remember`（analysis-scope draft + watch 规则；**必须写 evidence**） | 写通用级/跨分析结论；无 evidence 的记忆 |
 
 **trans 关系工具（通用）**：`auto_pwa_trans_suggest` 接受任意 `chains`（每条链给 `mother -> d1 + d2` 的 `steps`）和 `particles`（每个态的 `I/I3/C`），按同位旋 CG 算出 target/base 的耦合比值，并给可直接粘贴的 `Constraints.trans` 条目。它不绑定 J/ψ→η′3π，也不替你猜链名；缺 I/I3 时会明确报 `missing-isospin`。C 只做逐顶点检查（`cStatus`），**不参与比值符号**；daughter 顺序/相位约定不同时，先按输出值拟合，再用 ΔNLL 检查 ±1。
 
@@ -199,7 +200,7 @@ job.sh 的三条硬契约（违反会静默出错）：
 - `skill auto-pwa-jpc` —— 两顶点 J^PC、衰变顶点门禁、C 守恒、阈值、maxL（**起草新链/加态前读**）
 - `debug-auto-pwa` —— 插件本地安装与调试（开发者用）
 
-## 全部工具索引（25）
+## 全部工具索引（27）
 
-`auto_pwa_lookup` · `auto_pwa_decay_check` · `auto_pwa_jpc_check` · `auto_pwa_init_config` · `auto_pwa_config_view` · `auto_pwa_validate_config` · `auto_pwa_suggest` · `auto_pwa_validate_add` · `auto_pwa_trans_suggest` · `auto_pwa_edit_config` · `auto_pwa_remove_resonance` · `auto_pwa_iter_start` · `auto_pwa_note` · `auto_pwa_git_log` · `auto_pwa_history` · `auto_pwa_evaluate` · `auto_pwa_diagnose` · `auto_pwa_root_view` · `auto_pwa_wave_view` · `auto_pwa_run_fit` · `auto_pwa_fit_status` · `auto_pwa_try_candidates` · `auto_pwa_compare` · `auto_pwa_loop_next` · `auto_pwa_knowledge`
+`auto_pwa_lookup` · `auto_pwa_decay_check` · `auto_pwa_jpc_check` · `auto_pwa_init_config` · `auto_pwa_config_view` · `auto_pwa_validate_config` · `auto_pwa_suggest` · `auto_pwa_validate_add` · `auto_pwa_trans_suggest` · `auto_pwa_edit_config` · `auto_pwa_remove_resonance` · `auto_pwa_iter_start` · `auto_pwa_note` · `auto_pwa_git_log` · `auto_pwa_history` · `auto_pwa_evaluate` · `auto_pwa_diagnose` · `auto_pwa_root_view` · `auto_pwa_wave_view` · `auto_pwa_run_fit` · `auto_pwa_fit_status` · `auto_pwa_try_candidates` · `auto_pwa_compare` · `auto_pwa_loop_next` · `auto_pwa_knowledge` · `auto_pwa_remember`
 

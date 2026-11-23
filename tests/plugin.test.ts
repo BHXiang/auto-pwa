@@ -160,6 +160,7 @@ describe('auto-pwa plugin', () => {
       'auto_pwa_note',
       'auto_pwa_git_log',
       'auto_pwa_knowledge',
+      'auto_pwa_remember',
       'auto_pwa_history',
       'auto_pwa_evaluate',
       'auto_pwa_diagnose',
@@ -1151,6 +1152,9 @@ describe('auto-pwa harness wiring (ctx.jobs / guard / token-meter)', () => {
       }, { agent: { id: 'sess-kb' } })) as { state: string }
       expect(second.state).toBe('running')
       expect(h.submits).toHaveLength(1)
+      const kbLog = readFileSyncSync(join(dir, 'KB-USAGE.jsonl'), 'utf8')
+      expect(kbLog).toContain('"event":"run-fit-kb-confirmed"')
+      expect(kbLog).toContain('"outcome":"ignored"')
     } finally {
       if (savedKb === undefined) delete process.env.PWA_KB
       else process.env.PWA_KB = savedKb
