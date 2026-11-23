@@ -951,7 +951,7 @@ let fallbackAnalysisRoot: string | undefined
 /** 从工具参数里挑出分析路径（命中任一即算"触达了该分析"）。 */
 function pickAnalysisPath(args: Record<string, unknown> | undefined): string | undefined {
   if (args === undefined) return undefined
-  for (const key of ['iterationsRoot', 'baseIterDir', 'iterDir', 'configPath', 'baseConfigPath', 'analysisDir']) {
+  for (const key of ['iterationsRoot', 'baseIterDir', 'iterDir', 'configPath', 'baseConfigPath', 'analysisDir', 'analysisRoot']) {
     const v = args[key]
     if (typeof v === 'string' && v.length > 0) return v
   }
