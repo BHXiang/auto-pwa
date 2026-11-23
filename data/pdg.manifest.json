@@ -1,13 +1,13 @@
 {
   "schemaVersion": "1.0.0",
   "pdgFile": "pdg.json",
-  "canonicalSha256": "313f65f9bbfa8ffbcd3b9133e099e1cd389b9f6607372d28cea7032360d61099",
-  "fileSha256": "d603c47d6954dfcce4f0da61fd1157f940bf1e3a5f313ed3bae867f78cfdd367",
-  "generatedAt": "2026-11-02T18:01:01.456Z",
+  "canonicalSha256": "a22a23dc192abaa711090c368dae7e0402b5107c4620163abb215b89e078180d",
+  "fileSha256": "46dfad9206391a575edf40673bc6f5d734de94c98ab11ca10cc648581f388e30",
+  "generatedAt": "2026-11-23T09:33:13.875Z",
   "source": "pdg-2026 official package (pure PDG; local states live in data/local-states.json)",
   "counts": {
-    "total": 300,
-    "pdg": 300,
+    "total": 270,
+    "pdg": 270,
     "seed": 0
   }
 }

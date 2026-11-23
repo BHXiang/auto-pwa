@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pdg
 from pdg import PdgApi
-from fetch_pdg import extract_particles, to_pdg_name, summary_value
+from fetch_pdg import extract_further_states, extract_particles, to_pdg_name, summary_value
 
 ROOT = Path(__file__).resolve().parent.parent
 SNAPSHOT = ROOT / "data" / "pdg.json"
@@ -52,7 +52,7 @@ def official_entry(p) -> dict | None:
         "jp": {"j": j, "p": 1 if parity == "+" else -1},
         "mass": round(mass_value[0], 6),
         "status": "pdg",
-        "decayModes": [],
+        "decayModes": official_decays(p),
     }
     if mass_value[1]:
         out["massError"] = round(mass_value[1], 6)
@@ -74,6 +74,46 @@ def official_entry(p) -> dict | None:
     return out
 
 
+
+def official_decays(p) -> list[dict]:
+    """Official PDG decay modes from the API's branching-fraction records.
+
+    The curated pdg.json only carries a handful of decay annotations; high-mass
+    states such as K_2(2250) have no curated entry.  Without this the runtime
+    ``decayTo`` filter silently returns no hit for states PDG clearly lists
+    (e.g. K_2(2250) -> p Lambdabar, M040.2).
+    """
+    modes: list[dict] = []
+    seen: set[tuple[str, ...]] = set()
+    try:
+        children = list(p.get_children())
+    except Exception:
+        return modes
+    for child in children:
+        if type(child).__name__ != "PdgBranchingFraction":
+            continue
+        products: list[str] = []
+        for product in getattr(child, "decay_products", []) or []:
+            item = getattr(product, "item", None)
+            name = item if isinstance(item, str) else getattr(item, "name", None)
+            if isinstance(name, str) and name.strip():
+                products.append(name.strip())
+        if not products:
+            continue
+        key = tuple(products)
+        if key in seen:
+            continue
+        seen.add(key)
+        mode: dict = {"daughters": products, "partial": True}
+        try:
+            value = child.value
+            if isinstance(value, (int, float)):
+                mode["br"] = float(value)
+        except Exception:
+            pass
+        modes.append(mode)
+    return modes
+
 def merge_overlay(base: dict, overlay: dict, official_name: str) -> dict:
     """Official J/P/C/mass/width win; curated aliases/decays/measurements stay."""
     out = {**overlay, **{k: v for k, v in base.items() if k not in ("id", "aliases")}}
@@ -82,6 +122,9 @@ def merge_overlay(base: dict, overlay: dict, official_name: str) -> dict:
     out["aliases"] = aliases
     for key in ("decayModes", "measurements", "tex", "reason", "reference"):
         if key in overlay:
+            # An empty curated list must not erase official API decays.
+            if key == "decayModes" and not overlay[key]:
+                continue
             out[key] = overlay[key]
     out["status"] = "pdg"
     return out
@@ -124,6 +167,9 @@ def main() -> None:
         "schemaVersion": overlay.get("schemaVersion", "0.6.0"),
         "source": "PDG API (official package local SQLite)",
         "resonances": sorted(entries.values(), key=lambda e: (e["mass"], e["id"])),
+        # Listed by PDG but without a usable (J^P, mass) pair — low-confidence
+        # references for the agent, never amplitude states.
+        "furtherStates": extract_further_states(api),
         "particles": extract_particles(api),
     }
     meta = {
@@ -133,6 +179,7 @@ def main() -> None:
         "sqlitePath": str(DB),
         "sqliteSha256": hashlib.sha256(DB.read_bytes()).hexdigest(),
         "entries": len(db["resonances"]),
+        "furtherStates": len(db["furtherStates"]),
     }
     print(json.dumps({"db": db, "meta": meta}, ensure_ascii=False, separators=(",", ":")))
 

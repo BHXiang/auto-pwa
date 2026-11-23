@@ -118,3 +118,12 @@ describe('lookupResonance by J^PC and lookupC', () => {
     expect(lookupC(defaultDb, 'photon')).toBe(-1)
   })
 })
+
+describe('PDG decay modes (K_2(2250) -> p Lambdabar)', () => {
+  it('decayTo finds the state; curated snapshot carries the mode', () => {
+    const hits = lookupResonance(defaultDb, { name: 'K_2(2250)', decayTo: ['p', 'Lambdabar'] })
+    expect(hits.map((h) => h.id)).toContain('K_2(2250)+')
+    const k2 = hits.find((h) => h.id === 'K_2(2250)+')
+    expect(k2?.decayModes?.some((m) => m.daughters.includes('p') && m.daughters.includes('Lambdabar'))).toBe(true)
+  })
+})

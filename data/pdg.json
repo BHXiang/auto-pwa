@@ -3,366 +3,6 @@
  "source": "pdg-2026 official package (pure PDG; local states live in data/local-states.json)",
  "resonances": [
   {
-   "id": "Delta(1750)-",
-   "aliases": [],
-   "jp": {
-    "j": 0.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(1750)0",
-   "aliases": [],
-   "jp": {
-    "j": 0.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2000)-",
-   "aliases": [],
-   "jp": {
-    "j": 2.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2000)0",
-   "aliases": [],
-   "jp": {
-    "j": 2.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2150)-",
-   "aliases": [],
-   "jp": {
-    "j": 0.5,
-    "p": -1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2150)0",
-   "aliases": [],
-   "jp": {
-    "j": 0.5,
-    "p": -1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2300)-",
-   "aliases": [],
-   "jp": {
-    "j": 4.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2300)0",
-   "aliases": [],
-   "jp": {
-    "j": 4.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2350)-",
-   "aliases": [],
-   "jp": {
-    "j": 2.5,
-    "p": -1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2350)0",
-   "aliases": [],
-   "jp": {
-    "j": 2.5,
-    "p": -1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2390)-",
-   "aliases": [],
-   "jp": {
-    "j": 3.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2390)0",
-   "aliases": [],
-   "jp": {
-    "j": 3.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2400)-",
-   "aliases": [],
-   "jp": {
-    "j": 4.5,
-    "p": -1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2400)0",
-   "aliases": [],
-   "jp": {
-    "j": 4.5,
-    "p": -1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2750)-",
-   "aliases": [],
-   "jp": {
-    "j": 6.5,
-    "p": -1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2750)0",
-   "aliases": [],
-   "jp": {
-    "j": 6.5,
-    "p": -1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2950)-",
-   "aliases": [],
-   "jp": {
-    "j": 7.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "Delta(2950)0",
-   "aliases": [],
-   "jp": {
-    "j": 7.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "N(1860)+",
-   "aliases": [],
-   "jp": {
-    "j": 2.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "N(1860)0",
-   "aliases": [],
-   "jp": {
-    "j": 2.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "N(2000)+",
-   "aliases": [],
-   "jp": {
-    "j": 2.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "N(2000)0",
-   "aliases": [],
-   "jp": {
-    "j": 2.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "N(2040)+",
-   "aliases": [],
-   "jp": {
-    "j": 1.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "N(2040)0",
-   "aliases": [],
-   "jp": {
-    "j": 1.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "N(2300)+",
-   "aliases": [],
-   "jp": {
-    "j": 0.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "N(2300)0",
-   "aliases": [],
-   "jp": {
-    "j": 0.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "N(2570)+",
-   "aliases": [],
-   "jp": {
-    "j": 2.5,
-    "p": -1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "N(2570)0",
-   "aliases": [],
-   "jp": {
-    "j": 2.5,
-    "p": -1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "N(2700)+",
-   "aliases": [],
-   "jp": {
-    "j": 6.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
-   "id": "N(2700)0",
-   "aliases": [],
-   "jp": {
-    "j": 6.5,
-    "p": 1
-   },
-   "mass": 0.0,
-   "width": 0.0,
-   "status": "pdg",
-   "decayModes": []
-  },
-  {
    "id": "pi0",
    "aliases": [],
    "jp": {
@@ -9383,7 +9023,16 @@
      "usedInAverage": false
     }
    ],
-   "status": "pdg"
+   "status": "pdg",
+   "decayModes": [
+    {
+     "daughters": [
+      "p",
+      "Lambdabar"
+     ],
+     "partial": true
+    }
+   ]
   },
   {
    "id": "Lambda(1520)0",
@@ -20094,6 +19743,3487 @@
    "status": "pdg",
    "tex": "\\chi_{c2}(2P)",
    "decayModes": []
+  }
+ ],
+ "furtherStates": [
+  {
+   "id": "B_c(1P)+",
+   "aliases": [],
+   "reason": "no-jp-and-mass",
+   "pdgid": "M271",
+   "hasListings": false
+  },
+  {
+   "id": "B_c(1P)-",
+   "aliases": [],
+   "reason": "no-jp-and-mass",
+   "pdgid": "M271",
+   "hasListings": false
+  },
+  {
+   "id": "Delta(1750)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B145",
+   "jp": {
+    "j": 0.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(1750)++",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B145",
+   "jp": {
+    "j": 0.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(1750)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B145",
+   "jp": {
+    "j": 0.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(1750)0",
+   "aliases": [
+    "Delta(1750)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B145",
+   "jp": {
+    "j": 0.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2000)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B139",
+   "jp": {
+    "j": 2.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2000)++",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B139",
+   "jp": {
+    "j": 2.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2000)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B139",
+   "jp": {
+    "j": 2.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2000)0",
+   "aliases": [
+    "Delta(2000)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B139",
+   "jp": {
+    "j": 2.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2150)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B137",
+   "jp": {
+    "j": 0.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2150)++",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B137",
+   "jp": {
+    "j": 0.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2150)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B137",
+   "jp": {
+    "j": 0.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2150)0",
+   "aliases": [
+    "Delta(2150)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B137",
+   "jp": {
+    "j": 0.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2300)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B123",
+   "jp": {
+    "j": 4.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2300)++",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B123",
+   "jp": {
+    "j": 4.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2300)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B123",
+   "jp": {
+    "j": 4.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2300)0",
+   "aliases": [
+    "Delta(2300)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B123",
+   "jp": {
+    "j": 4.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2350)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B134",
+   "jp": {
+    "j": 2.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2350)++",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B134",
+   "jp": {
+    "j": 2.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2350)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B134",
+   "jp": {
+    "j": 2.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2350)0",
+   "aliases": [
+    "Delta(2350)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B134",
+   "jp": {
+    "j": 2.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2390)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B133",
+   "jp": {
+    "j": 3.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2390)++",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B133",
+   "jp": {
+    "j": 3.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2390)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B133",
+   "jp": {
+    "j": 3.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2390)0",
+   "aliases": [
+    "Delta(2390)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B133",
+   "jp": {
+    "j": 3.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2400)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B124",
+   "jp": {
+    "j": 4.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2400)++",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B124",
+   "jp": {
+    "j": 4.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2400)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B124",
+   "jp": {
+    "j": 4.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2400)0",
+   "aliases": [
+    "Delta(2400)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B124",
+   "jp": {
+    "j": 4.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2750)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B125",
+   "jp": {
+    "j": 6.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2750)++",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B125",
+   "jp": {
+    "j": 6.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2750)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B125",
+   "jp": {
+    "j": 6.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2750)0",
+   "aliases": [
+    "Delta(2750)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B125",
+   "jp": {
+    "j": 6.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2950)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B126",
+   "jp": {
+    "j": 7.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2950)++",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B126",
+   "jp": {
+    "j": 7.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2950)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B126",
+   "jp": {
+    "j": 7.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(2950)0",
+   "aliases": [
+    "Delta(2950)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B126",
+   "jp": {
+    "j": 7.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Delta(~3000)+",
+   "aliases": [],
+   "reason": "no-jp-and-mass",
+   "pdgid": "B127",
+   "hasListings": false
+  },
+  {
+   "id": "Delta(~3000)++",
+   "aliases": [],
+   "reason": "no-jp-and-mass",
+   "pdgid": "B127",
+   "hasListings": false
+  },
+  {
+   "id": "Delta(~3000)-",
+   "aliases": [],
+   "reason": "no-jp-and-mass",
+   "pdgid": "B127",
+   "hasListings": false
+  },
+  {
+   "id": "Delta(~3000)0",
+   "aliases": [
+    "Delta(~3000)"
+   ],
+   "reason": "no-jp-and-mass",
+   "pdgid": "B127",
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(1750)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B145",
+   "jp": {
+    "j": 0.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(1750)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B145",
+   "jp": {
+    "j": 0.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(1750)--",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B145",
+   "jp": {
+    "j": 0.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(1750)0",
+   "aliases": [
+    "Deltabar(1750)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B145",
+   "jp": {
+    "j": 0.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2000)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B139",
+   "jp": {
+    "j": 2.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2000)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B139",
+   "jp": {
+    "j": 2.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2000)--",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B139",
+   "jp": {
+    "j": 2.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2000)0",
+   "aliases": [
+    "Deltabar(2000)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B139",
+   "jp": {
+    "j": 2.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2150)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B137",
+   "jp": {
+    "j": 0.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2150)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B137",
+   "jp": {
+    "j": 0.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2150)--",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B137",
+   "jp": {
+    "j": 0.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2150)0",
+   "aliases": [
+    "Deltabar(2150)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B137",
+   "jp": {
+    "j": 0.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2300)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B123",
+   "jp": {
+    "j": 4.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2300)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B123",
+   "jp": {
+    "j": 4.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2300)--",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B123",
+   "jp": {
+    "j": 4.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2300)0",
+   "aliases": [
+    "Deltabar(2300)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B123",
+   "jp": {
+    "j": 4.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2350)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B134",
+   "jp": {
+    "j": 2.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2350)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B134",
+   "jp": {
+    "j": 2.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2350)--",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B134",
+   "jp": {
+    "j": 2.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2350)0",
+   "aliases": [
+    "Deltabar(2350)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B134",
+   "jp": {
+    "j": 2.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2390)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B133",
+   "jp": {
+    "j": 3.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2390)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B133",
+   "jp": {
+    "j": 3.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2390)--",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B133",
+   "jp": {
+    "j": 3.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2390)0",
+   "aliases": [
+    "Deltabar(2390)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B133",
+   "jp": {
+    "j": 3.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2400)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B124",
+   "jp": {
+    "j": 4.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2400)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B124",
+   "jp": {
+    "j": 4.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2400)--",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B124",
+   "jp": {
+    "j": 4.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2400)0",
+   "aliases": [
+    "Deltabar(2400)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B124",
+   "jp": {
+    "j": 4.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2750)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B125",
+   "jp": {
+    "j": 6.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2750)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B125",
+   "jp": {
+    "j": 6.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2750)--",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B125",
+   "jp": {
+    "j": 6.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2750)0",
+   "aliases": [
+    "Deltabar(2750)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B125",
+   "jp": {
+    "j": 6.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2950)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B126",
+   "jp": {
+    "j": 7.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2950)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B126",
+   "jp": {
+    "j": 7.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2950)--",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B126",
+   "jp": {
+    "j": 7.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(2950)0",
+   "aliases": [
+    "Deltabar(2950)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B126",
+   "jp": {
+    "j": 7.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(~3000)+",
+   "aliases": [],
+   "reason": "no-jp-and-mass",
+   "pdgid": "B127",
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(~3000)-",
+   "aliases": [],
+   "reason": "no-jp-and-mass",
+   "pdgid": "B127",
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(~3000)--",
+   "aliases": [],
+   "reason": "no-jp-and-mass",
+   "pdgid": "B127",
+   "hasListings": false
+  },
+  {
+   "id": "Deltabar(~3000)0",
+   "aliases": [
+    "Deltabar(~3000)"
+   ],
+   "reason": "no-jp-and-mass",
+   "pdgid": "B127",
+   "hasListings": false
+  },
+  {
+   "id": "K(1460)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M021",
+   "jp": {
+    "j": 0,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "K(1460)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M021",
+   "jp": {
+    "j": 0,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "K(1460)0",
+   "aliases": [
+    "K(1460)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "M021",
+   "jp": {
+    "j": 0,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "K(1830)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M088",
+   "jp": {
+    "j": 0,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "K(1830)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M088",
+   "jp": {
+    "j": 0,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "K(1830)0",
+   "aliases": [
+    "K(1830)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "M088",
+   "jp": {
+    "j": 0,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "K(L)0",
+   "aliases": [
+    "K(L)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "S013",
+   "jp": {
+    "j": 0,
+    "p": -1
+   },
+   "width": 0.0,
+   "hasListings": false
+  },
+  {
+   "id": "K(S)0",
+   "aliases": [
+    "K(S)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "S012",
+   "jp": {
+    "j": 0,
+    "p": -1
+   },
+   "width": 0.0,
+   "hasListings": false
+  },
+  {
+   "id": "K_2(1580)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M039",
+   "jp": {
+    "j": 2,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "K_2(1580)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M039",
+   "jp": {
+    "j": 2,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "K_2(1580)0",
+   "aliases": [
+    "K_2(1580)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "M039",
+   "jp": {
+    "j": 2,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Kbar(1460)0",
+   "aliases": [
+    "Kbar(1460)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "M021",
+   "jp": {
+    "j": 0,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Kbar(1830)0",
+   "aliases": [
+    "Kbar(1830)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "M088",
+   "jp": {
+    "j": 0,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Kbar_2(1580)0",
+   "aliases": [
+    "Kbar_2(1580)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "M039",
+   "jp": {
+    "j": 2,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Lambda(1380)0",
+   "aliases": [
+    "Lambda(1380)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B189",
+   "jp": {
+    "j": 0.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Lambdabar(1380)0",
+   "aliases": [
+    "Lambdabar(1380)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B189",
+   "jp": {
+    "j": 0.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "N(1860)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B009",
+   "jp": {
+    "j": 2.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "N(1860)0",
+   "aliases": [
+    "N(1860)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B009",
+   "jp": {
+    "j": 2.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "N(2000)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B006",
+   "jp": {
+    "j": 2.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "N(2000)0",
+   "aliases": [
+    "N(2000)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B006",
+   "jp": {
+    "j": 2.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "N(2040)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B159",
+   "jp": {
+    "j": 1.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "N(2040)0",
+   "aliases": [
+    "N(2040)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B159",
+   "jp": {
+    "j": 1.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "N(2300)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B003",
+   "jp": {
+    "j": 0.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "N(2300)0",
+   "aliases": [
+    "N(2300)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B003",
+   "jp": {
+    "j": 0.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "N(2570)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B160",
+   "jp": {
+    "j": 2.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "N(2570)0",
+   "aliases": [
+    "N(2570)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B160",
+   "jp": {
+    "j": 2.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "N(2700)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B121",
+   "jp": {
+    "j": 6.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "N(2700)0",
+   "aliases": [
+    "N(2700)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B121",
+   "jp": {
+    "j": 6.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Nbar(1860)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B009",
+   "jp": {
+    "j": 2.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Nbar(1860)0",
+   "aliases": [
+    "Nbar(1860)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B009",
+   "jp": {
+    "j": 2.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Nbar(2000)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B006",
+   "jp": {
+    "j": 2.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Nbar(2000)0",
+   "aliases": [
+    "Nbar(2000)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B006",
+   "jp": {
+    "j": 2.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Nbar(2040)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B159",
+   "jp": {
+    "j": 1.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Nbar(2040)0",
+   "aliases": [
+    "Nbar(2040)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B159",
+   "jp": {
+    "j": 1.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Nbar(2300)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B003",
+   "jp": {
+    "j": 0.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Nbar(2300)0",
+   "aliases": [
+    "Nbar(2300)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B003",
+   "jp": {
+    "j": 0.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Nbar(2570)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B160",
+   "jp": {
+    "j": 2.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Nbar(2570)0",
+   "aliases": [
+    "Nbar(2570)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B160",
+   "jp": {
+    "j": 2.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Nbar(2700)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B121",
+   "jp": {
+    "j": 6.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Nbar(2700)0",
+   "aliases": [
+    "Nbar(2700)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B121",
+   "jp": {
+    "j": 6.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Sigma(2010)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B002",
+   "jp": {
+    "j": 1.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Sigma(2010)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B002",
+   "jp": {
+    "j": 1.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Sigma(2010)0",
+   "aliases": [
+    "Sigma(2010)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B002",
+   "jp": {
+    "j": 1.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Sigma_b()0",
+   "aliases": [
+    "Sigma_b()"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "S026",
+   "jp": {
+    "j": 0.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Sigma_b^*()0",
+   "aliases": [
+    "Sigma_b^*()"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "S062",
+   "jp": {
+    "j": 1.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Sigmabar(2010)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B002",
+   "jp": {
+    "j": 1.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Sigmabar(2010)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "B002",
+   "jp": {
+    "j": 1.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Sigmabar(2010)0",
+   "aliases": [
+    "Sigmabar(2010)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B002",
+   "jp": {
+    "j": 1.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Sigmabar_b()0",
+   "aliases": [
+    "Sigmabar_b()"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "S026",
+   "jp": {
+    "j": 0.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Sigmabar_b^*()0",
+   "aliases": [
+    "Sigmabar_b^*()"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "S062",
+   "jp": {
+    "j": 1.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "T_c_c(3875)+",
+   "aliases": [],
+   "reason": "no-jp-and-mass",
+   "pdgid": "M265",
+   "width": 4.8e-05,
+   "hasListings": true
+  },
+  {
+   "id": "T_c_sbar_0^*(2900)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M269",
+   "jp": {
+    "j": 0,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Xi_bc()0",
+   "aliases": [
+    "Xi_bc()"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B198",
+   "jp": {
+    "j": 0.5,
+    "p": 1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Xi_c(3123)0",
+   "aliases": [
+    "Xi_c(3123)"
+   ],
+   "reason": "no-jp-and-mass",
+   "pdgid": "B158",
+   "hasListings": false
+  },
+  {
+   "id": "Xibar_bc()0",
+   "aliases": [
+    "Xibar_bc()"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "B198",
+   "jp": {
+    "j": 0.5,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "Xibar_c(3123)0",
+   "aliases": [
+    "Xibar_c(3123)"
+   ],
+   "reason": "no-jp-and-mass",
+   "pdgid": "B158",
+   "hasListings": false
+  },
+  {
+   "id": "pi_1(1400)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M111",
+   "jp": {
+    "j": 1,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "pi_1(1400)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M111",
+   "jp": {
+    "j": 1,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "pi_1(1400)0",
+   "aliases": [
+    "pi_1(1400)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "M111",
+   "jp": {
+    "j": 1,
+    "p": -1
+   },
+   "c": 1,
+   "hasListings": false
+  },
+  {
+   "id": "rho(1900)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M170",
+   "jp": {
+    "j": 1,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "rho(1900)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M170",
+   "jp": {
+    "j": 1,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "rho(1900)0",
+   "aliases": [
+    "rho(1900)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "M170",
+   "jp": {
+    "j": 1,
+    "p": -1
+   },
+   "c": -1,
+   "hasListings": false
+  },
+  {
+   "id": "rho(2150)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M032",
+   "jp": {
+    "j": 1,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "rho(2150)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M032",
+   "jp": {
+    "j": 1,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "rho(2150)0",
+   "aliases": [
+    "rho(2150)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "M032",
+   "jp": {
+    "j": 1,
+    "p": -1
+   },
+   "c": -1,
+   "hasListings": false
+  },
+  {
+   "id": "rho_3(1990)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M167",
+   "jp": {
+    "j": 3,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "rho_3(1990)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M167",
+   "jp": {
+    "j": 3,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "rho_3(1990)0",
+   "aliases": [
+    "rho_3(1990)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "M167",
+   "jp": {
+    "j": 3,
+    "p": -1
+   },
+   "c": -1,
+   "hasListings": false
+  },
+  {
+   "id": "rho_3(2250)+",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M044",
+   "jp": {
+    "j": 3,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "rho_3(2250)-",
+   "aliases": [],
+   "reason": "no-summary-mass",
+   "pdgid": "M044",
+   "jp": {
+    "j": 3,
+    "p": -1
+   },
+   "hasListings": false
+  },
+  {
+   "id": "rho_3(2250)0",
+   "aliases": [
+    "rho_3(2250)"
+   ],
+   "reason": "no-summary-mass",
+   "pdgid": "M044",
+   "jp": {
+    "j": 3,
+    "p": -1
+   },
+   "c": -1,
+   "hasListings": false
+  },
+  {
+   "id": "Xi(1620)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B021",
+   "mass": 1.62,
+   "width": 0.032392,
+   "hasListings": true
+  },
+  {
+   "id": "Xi(1620)0",
+   "aliases": [
+    "Xi(1620)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B021",
+   "mass": 1.62,
+   "width": 0.032392,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(1620)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B021",
+   "mass": 1.62,
+   "width": 0.032392,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(1620)0",
+   "aliases": [
+    "Xibar(1620)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B021",
+   "mass": 1.62,
+   "width": 0.032392,
+   "hasListings": true
+  },
+  {
+   "id": "K(1630)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M160",
+   "mass": 1.629,
+   "width": 0.016,
+   "hasListings": true
+  },
+  {
+   "id": "K(1630)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M160",
+   "mass": 1.629,
+   "width": 0.016,
+   "hasListings": true
+  },
+  {
+   "id": "K(1630)0",
+   "aliases": [
+    "K(1630)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M160",
+   "mass": 1.629,
+   "width": 0.016,
+   "hasListings": true
+  },
+  {
+   "id": "Kbar(1630)0",
+   "aliases": [
+    "Kbar(1630)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M160",
+   "mass": 1.629,
+   "width": 0.016,
+   "hasListings": true
+  },
+  {
+   "id": "Xi(1690)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B105",
+   "mass": 1.69,
+   "width": 0.02,
+   "hasListings": true
+  },
+  {
+   "id": "Xi(1690)0",
+   "aliases": [
+    "Xi(1690)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B105",
+   "mass": 1.69,
+   "width": 0.02,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(1690)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B105",
+   "mass": 1.69,
+   "width": 0.02,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(1690)0",
+   "aliases": [
+    "Xibar(1690)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B105",
+   "mass": 1.69,
+   "width": 0.02,
+   "hasListings": true
+  },
+  {
+   "id": "Xi(1950)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B052",
+   "mass": 1.95,
+   "width": 0.06,
+   "hasListings": true
+  },
+  {
+   "id": "Xi(1950)0",
+   "aliases": [
+    "Xi(1950)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B052",
+   "mass": 1.95,
+   "width": 0.06,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(1950)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B052",
+   "mass": 1.95,
+   "width": 0.06,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(1950)0",
+   "aliases": [
+    "Xibar(1950)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B052",
+   "mass": 1.95,
+   "width": 0.06,
+   "hasListings": true
+  },
+  {
+   "id": "Omega(2012)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B179",
+   "mass": 2.0129,
+   "width": 0.006306,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar(2012)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B179",
+   "mass": 2.0129,
+   "width": 0.006306,
+   "hasListings": true
+  },
+  {
+   "id": "Xi(2030)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B068",
+   "mass": 2.025,
+   "width": 0.02,
+   "hasListings": true
+  },
+  {
+   "id": "Xi(2030)0",
+   "aliases": [
+    "Xi(2030)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B068",
+   "mass": 2.025,
+   "width": 0.02,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(2030)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B068",
+   "mass": 2.025,
+   "width": 0.02,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(2030)0",
+   "aliases": [
+    "Xibar(2030)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B068",
+   "mass": 2.025,
+   "width": 0.02,
+   "hasListings": true
+  },
+  {
+   "id": "Omega(2109)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B211",
+   "mass": 2.1085,
+   "width": 0.0183,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar(2109)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B211",
+   "mass": 2.1085,
+   "width": 0.0183,
+   "hasListings": true
+  },
+  {
+   "id": "Xi(2120)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B103",
+   "mass": 2.12,
+   "hasListings": true
+  },
+  {
+   "id": "Xi(2120)0",
+   "aliases": [
+    "Xi(2120)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B103",
+   "mass": 2.12,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(2120)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B103",
+   "mass": 2.12,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(2120)0",
+   "aliases": [
+    "Xibar(2120)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B103",
+   "mass": 2.12,
+   "hasListings": true
+  },
+  {
+   "id": "f_J(2220)0",
+   "aliases": [
+    "f_J(2220)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M082",
+   "mass": 2.231144,
+   "width": 0.023323,
+   "c": 1,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma(2250)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B048",
+   "mass": 2.25,
+   "width": 0.1,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma(2250)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B048",
+   "mass": 2.25,
+   "width": 0.1,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma(2250)0",
+   "aliases": [
+    "Sigma(2250)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B048",
+   "mass": 2.25,
+   "width": 0.1,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar(2250)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B048",
+   "mass": 2.25,
+   "width": 0.1,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar(2250)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B048",
+   "mass": 2.25,
+   "width": 0.1,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar(2250)0",
+   "aliases": [
+    "Sigmabar(2250)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B048",
+   "mass": 2.25,
+   "width": 0.1,
+   "hasListings": true
+  },
+  {
+   "id": "Xi(2250)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B022",
+   "mass": 2.25,
+   "hasListings": true
+  },
+  {
+   "id": "Xi(2250)0",
+   "aliases": [
+    "Xi(2250)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B022",
+   "mass": 2.25,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(2250)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B022",
+   "mass": 2.25,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(2250)0",
+   "aliases": [
+    "Xibar(2250)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B022",
+   "mass": 2.25,
+   "hasListings": true
+  },
+  {
+   "id": "Omega(2250)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B141",
+   "mass": 2.251924,
+   "width": 0.055158,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar(2250)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B141",
+   "mass": 2.251924,
+   "width": 0.055158,
+   "hasListings": true
+  },
+  {
+   "id": "Xi(2370)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B131",
+   "mass": 2.37,
+   "hasListings": true
+  },
+  {
+   "id": "Xi(2370)0",
+   "aliases": [
+    "Xi(2370)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B131",
+   "mass": 2.37,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(2370)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B131",
+   "mass": 2.37,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(2370)0",
+   "aliases": [
+    "Xibar(2370)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B131",
+   "mass": 2.37,
+   "hasListings": true
+  },
+  {
+   "id": "Omega(2380)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B142",
+   "mass": 2.38,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar(2380)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B142",
+   "mass": 2.38,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma(2455)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B053",
+   "mass": 2.455,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma(2455)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B053",
+   "mass": 2.455,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma(2455)0",
+   "aliases": [
+    "Sigma(2455)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B053",
+   "mass": 2.455,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar(2455)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B053",
+   "mass": 2.455,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar(2455)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B053",
+   "mass": 2.455,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar(2455)0",
+   "aliases": [
+    "Sigmabar(2455)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B053",
+   "mass": 2.455,
+   "hasListings": true
+  },
+  {
+   "id": "Omega(2470)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B143",
+   "mass": 2.474,
+   "width": 0.072,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar(2470)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B143",
+   "mass": 2.474,
+   "width": 0.072,
+   "hasListings": true
+  },
+  {
+   "id": "Xi(2500)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B099",
+   "mass": 2.5,
+   "hasListings": true
+  },
+  {
+   "id": "Xi(2500)0",
+   "aliases": [
+    "Xi(2500)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B099",
+   "mass": 2.5,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(2500)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B099",
+   "mass": 2.5,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar(2500)0",
+   "aliases": [
+    "Xibar(2500)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B099",
+   "mass": 2.5,
+   "hasListings": true
+  },
+  {
+   "id": "Lambda(2585)0",
+   "aliases": [
+    "Lambda(2585)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B007",
+   "mass": 2.585,
+   "hasListings": true
+  },
+  {
+   "id": "Lambdabar(2585)0",
+   "aliases": [
+    "Lambdabar(2585)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B007",
+   "mass": 2.585,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma(2620)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B054",
+   "mass": 2.62,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma(2620)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B054",
+   "mass": 2.62,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma(2620)0",
+   "aliases": [
+    "Sigma(2620)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B054",
+   "mass": 2.62,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar(2620)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B054",
+   "mass": 2.62,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar(2620)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B054",
+   "mass": 2.62,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar(2620)0",
+   "aliases": [
+    "Sigmabar(2620)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B054",
+   "mass": 2.62,
+   "hasListings": true
+  },
+  {
+   "id": "D^*(2640)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M158",
+   "mass": 2.637,
+   "width": 0.015,
+   "hasListings": true
+  },
+  {
+   "id": "D^*(2640)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M158",
+   "mass": 2.637,
+   "width": 0.015,
+   "hasListings": true
+  },
+  {
+   "id": "D^*(2640)0",
+   "aliases": [
+    "D^*(2640)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M158",
+   "mass": 2.637,
+   "width": 0.015,
+   "hasListings": true
+  },
+  {
+   "id": "Dbar^*(2640)0",
+   "aliases": [
+    "Dbar^*(2640)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M158",
+   "mass": 2.637,
+   "width": 0.015,
+   "hasListings": true
+  },
+  {
+   "id": "Lambda_c(2765)0",
+   "aliases": [
+    "Lambda_c(2765)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B150",
+   "mass": 2.766562,
+   "width": 0.05,
+   "hasListings": true
+  },
+  {
+   "id": "Lambdabar_c(2765)0",
+   "aliases": [
+    "Lambdabar_c(2765)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B150",
+   "mass": 2.766562,
+   "width": 0.05,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma_c(2800)0",
+   "aliases": [
+    "Sigma_c(2800)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B155",
+   "mass": 2.805556,
+   "width": 0.07244,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar_c(2800)0",
+   "aliases": [
+    "Sigmabar_c(2800)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B155",
+   "mass": 2.805556,
+   "width": 0.07244,
+   "hasListings": true
+  },
+  {
+   "id": "Xi_c(2882)0",
+   "aliases": [
+    "Xi_c(2882)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B203",
+   "mass": 2.8818,
+   "width": 0.0124,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar_c(2882)0",
+   "aliases": [
+    "Xibar_c(2882)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B203",
+   "mass": 2.8818,
+   "width": 0.0124,
+   "hasListings": true
+  },
+  {
+   "id": "Lambda_c(2910)0",
+   "aliases": [
+    "Lambda_c(2910)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B206",
+   "mass": 2.9138,
+   "width": 0.0518,
+   "hasListings": true
+  },
+  {
+   "id": "Lambdabar_c(2910)0",
+   "aliases": [
+    "Lambdabar_c(2910)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B206",
+   "mass": 2.9138,
+   "width": 0.0518,
+   "hasListings": true
+  },
+  {
+   "id": "Xi_c(2923)0",
+   "aliases": [
+    "Xi_c(2923)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B192",
+   "mass": 2.923158,
+   "width": 0.005814,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar_c(2923)0",
+   "aliases": [
+    "Xibar_c(2923)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B192",
+   "mass": 2.923158,
+   "width": 0.005814,
+   "hasListings": true
+  },
+  {
+   "id": "Xi_c(2930)0",
+   "aliases": [
+    "Xi_c(2930)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B156",
+   "mass": 2.938549,
+   "width": 0.0102,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar_c(2930)0",
+   "aliases": [
+    "Xibar_c(2930)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B156",
+   "mass": 2.938549,
+   "width": 0.0102,
+   "hasListings": true
+  },
+  {
+   "id": "N(~3000)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B128",
+   "mass": 3.0,
+   "hasListings": true
+  },
+  {
+   "id": "N(~3000)0",
+   "aliases": [
+    "N(~3000)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B128",
+   "mass": 3.0,
+   "hasListings": true
+  },
+  {
+   "id": "Nbar(~3000)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B128",
+   "mass": 3.0,
+   "hasListings": true
+  },
+  {
+   "id": "Nbar(~3000)0",
+   "aliases": [
+    "Nbar(~3000)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B128",
+   "mass": 3.0,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma(3000)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B059",
+   "mass": 3.0,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma(3000)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B059",
+   "mass": 3.0,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma(3000)0",
+   "aliases": [
+    "Sigma(3000)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B059",
+   "mass": 3.0,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar(3000)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B059",
+   "mass": 3.0,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar(3000)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B059",
+   "mass": 3.0,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar(3000)0",
+   "aliases": [
+    "Sigmabar(3000)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B059",
+   "mass": 3.0,
+   "hasListings": true
+  },
+  {
+   "id": "Omega_c(3000)0",
+   "aliases": [
+    "Omega_c(3000)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B173",
+   "mass": 3.000456,
+   "width": 0.00383,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar_c(3000)0",
+   "aliases": [
+    "Omegabar_c(3000)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B173",
+   "mass": 3.000456,
+   "width": 0.00383,
+   "hasListings": true
+  },
+  {
+   "id": "D_sJ(3040)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M197",
+   "mass": 3.044,
+   "width": 0.239,
+   "hasListings": true
+  },
+  {
+   "id": "D_sJ(3040)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M197",
+   "mass": 3.044,
+   "width": 0.239,
+   "hasListings": true
+  },
+  {
+   "id": "Omega_c(3050)0",
+   "aliases": [
+    "Omega_c(3050)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B174",
+   "mass": 3.050167,
+   "width": 0.0018,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar_c(3050)0",
+   "aliases": [
+    "Omegabar_c(3050)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B174",
+   "mass": 3.050167,
+   "width": 0.0018,
+   "hasListings": true
+  },
+  {
+   "id": "Omega_c(3065)0",
+   "aliases": [
+    "Omega_c(3065)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B175",
+   "mass": 3.06558,
+   "width": 0.003446,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar_c(3065)0",
+   "aliases": [
+    "Omegabar_c(3065)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B175",
+   "mass": 3.06558,
+   "width": 0.003446,
+   "hasListings": true
+  },
+  {
+   "id": "Xi_c(3080)0",
+   "aliases": [
+    "Xi_c(3080)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B147",
+   "mass": 3.079949,
+   "width": 0.005641,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar_c(3080)0",
+   "aliases": [
+    "Xibar_c(3080)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B147",
+   "mass": 3.079949,
+   "width": 0.005641,
+   "hasListings": true
+  },
+  {
+   "id": "Omega_c(3090)0",
+   "aliases": [
+    "Omega_c(3090)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B176",
+   "mass": 3.090146,
+   "width": 0.00848,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar_c(3090)0",
+   "aliases": [
+    "Omegabar_c(3090)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B176",
+   "mass": 3.090146,
+   "width": 0.00848,
+   "hasListings": true
+  },
+  {
+   "id": "K(3100)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M129",
+   "mass": 3.1,
+   "hasListings": true
+  },
+  {
+   "id": "K(3100)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M129",
+   "mass": 3.1,
+   "hasListings": true
+  },
+  {
+   "id": "K(3100)0",
+   "aliases": [
+    "K(3100)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M129",
+   "mass": 3.1,
+   "hasListings": true
+  },
+  {
+   "id": "Kbar(3100)0",
+   "aliases": [
+    "Kbar(3100)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M129",
+   "mass": 3.1,
+   "hasListings": true
+  },
+  {
+   "id": "Omega_c(3120)0",
+   "aliases": [
+    "Omega_c(3120)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B177",
+   "mass": 3.11898,
+   "width": 0.0025,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar_c(3120)0",
+   "aliases": [
+    "Omegabar_c(3120)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B177",
+   "mass": 3.11898,
+   "width": 0.0025,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma(3170)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B118",
+   "mass": 3.17,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma(3170)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B118",
+   "mass": 3.17,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma(3170)0",
+   "aliases": [
+    "Sigma(3170)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B118",
+   "mass": 3.17,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar(3170)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B118",
+   "mass": 3.17,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar(3170)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B118",
+   "mass": 3.17,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar(3170)0",
+   "aliases": [
+    "Sigmabar(3170)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B118",
+   "mass": 3.17,
+   "hasListings": true
+  },
+  {
+   "id": "Omega_c(3185)0",
+   "aliases": [
+    "Omega_c(3185)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B209",
+   "mass": 3.185,
+   "width": 0.05,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar_c(3185)0",
+   "aliases": [
+    "Omegabar_c(3185)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B209",
+   "mass": 3.185,
+   "width": 0.05,
+   "hasListings": true
+  },
+  {
+   "id": "Omega_c(3327)0",
+   "aliases": [
+    "Omega_c(3327)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B210",
+   "mass": 3.3271,
+   "width": 0.02,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar_c(3327)0",
+   "aliases": [
+    "Omegabar_c(3327)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B210",
+   "mass": 3.3271,
+   "width": 0.02,
+   "hasListings": true
+  },
+  {
+   "id": "Xi_cc()+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "S065",
+   "mass": 3.5189,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar_cc()-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "S065",
+   "mass": 3.5189,
+   "hasListings": true
+  },
+  {
+   "id": "Xi_cc()++",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "S068",
+   "mass": 3.62155,
+   "width": 0.0,
+   "hasListings": true
+  },
+  {
+   "id": "Xi_cc()--",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "S068",
+   "mass": 3.62155,
+   "width": 0.0,
+   "hasListings": true
+  },
+  {
+   "id": "X(3940)",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M029",
+   "mass": 3.942155,
+   "width": 0.042895,
+   "hasListings": true
+  },
+  {
+   "id": "T_c_cbar(4020)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M213",
+   "mass": 4.02413,
+   "width": 0.013343,
+   "hasListings": true
+  },
+  {
+   "id": "T_c_cbar(4050)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M191",
+   "mass": 4.051,
+   "width": 0.082,
+   "hasListings": true
+  },
+  {
+   "id": "T_c_cbar(4055)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M223",
+   "mass": 4.054,
+   "width": 0.045,
+   "hasListings": true
+  },
+  {
+   "id": "T_c_cbar(4100)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M240",
+   "mass": 4.096,
+   "width": 0.152,
+   "hasListings": true
+  },
+  {
+   "id": "X(4160)",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M190",
+   "mass": 4.152654,
+   "width": 0.136118,
+   "hasListings": true
+  },
+  {
+   "id": "T_c_cbar(4250)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M192",
+   "mass": 4.248,
+   "width": 0.177,
+   "hasListings": true
+  },
+  {
+   "id": "X(4350)",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M194",
+   "mass": 4.3506,
+   "width": 0.013,
+   "c": 1,
+   "hasListings": true
+  },
+  {
+   "id": "P_c_cbar(4380)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B171",
+   "mass": 4.38,
+   "width": 0.205,
+   "hasListings": true
+  },
+  {
+   "id": "P_c_cbar(4440)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B186",
+   "mass": 4.4403,
+   "width": 0.0206,
+   "hasListings": true
+  },
+  {
+   "id": "P_c_cbar(4457)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B172",
+   "mass": 4.4573,
+   "width": 0.0064,
+   "hasListings": true
+  },
+  {
+   "id": "P_c_cbar(4312)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B205",
+   "mass": 4.4661,
+   "width": 0.01889,
+   "hasListings": true
+  },
+  {
+   "id": "X(4630)",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M262",
+   "mass": 4.636144,
+   "width": 0.346902,
+   "c": 1,
+   "hasListings": true
+  },
+  {
+   "id": "T_b_sbar(5568)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M232",
+   "mass": 5.5669,
+   "width": 0.0186,
+   "hasListings": true
+  },
+  {
+   "id": "B_J^*(5732)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M151",
+   "mass": 5.69847,
+   "width": 0.128282,
+   "hasListings": true
+  },
+  {
+   "id": "B_J^*(5732)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M151",
+   "mass": 5.69847,
+   "width": 0.128282,
+   "hasListings": true
+  },
+  {
+   "id": "B_J^*(5732)0",
+   "aliases": [
+    "B_J^*(5732)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M151",
+   "mass": 5.69847,
+   "width": 0.128282,
+   "hasListings": true
+  },
+  {
+   "id": "Bbar_J^*(5732)0",
+   "aliases": [
+    "Bbar_J^*(5732)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M151",
+   "mass": 5.69847,
+   "width": 0.128282,
+   "hasListings": true
+  },
+  {
+   "id": "B_J(5840)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M246",
+   "mass": 5.850717,
+   "width": 0.224,
+   "hasListings": true
+  },
+  {
+   "id": "B_J(5840)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M246",
+   "mass": 5.850717,
+   "width": 0.224,
+   "hasListings": true
+  },
+  {
+   "id": "B_sJ^*(5850)0",
+   "aliases": [
+    "B_sJ^*(5850)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M153",
+   "mass": 5.853,
+   "width": 0.047,
+   "hasListings": true
+  },
+  {
+   "id": "Bbar_sJ^*(5850)0",
+   "aliases": [
+    "Bbar_sJ^*(5850)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M153",
+   "mass": 5.853,
+   "width": 0.047,
+   "hasListings": true
+  },
+  {
+   "id": "B_J(5840)0",
+   "aliases": [
+    "B_J(5840)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M246",
+   "mass": 5.863406,
+   "width": 0.127,
+   "hasListings": true
+  },
+  {
+   "id": "Bbar_J(5840)0",
+   "aliases": [
+    "Bbar_J(5840)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M246",
+   "mass": 5.863406,
+   "width": 0.127,
+   "hasListings": true
+  },
+  {
+   "id": "B_J(5970)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M248",
+   "mass": 5.9645,
+   "width": 0.06244,
+   "hasListings": true
+  },
+  {
+   "id": "B_J(5970)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "M248",
+   "mass": 5.9645,
+   "width": 0.06244,
+   "hasListings": true
+  },
+  {
+   "id": "B_J(5970)0",
+   "aliases": [
+    "B_J(5970)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M248",
+   "mass": 5.970677,
+   "width": 0.080997,
+   "hasListings": true
+  },
+  {
+   "id": "Bbar_J(5970)0",
+   "aliases": [
+    "Bbar_J(5970)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M248",
+   "mass": 5.970677,
+   "width": 0.080997,
+   "hasListings": true
+  },
+  {
+   "id": "B_sJ(6063)0",
+   "aliases": [
+    "B_sJ(6063)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M257",
+   "mass": 6.0635,
+   "width": 0.026,
+   "hasListings": true
+  },
+  {
+   "id": "Bbar_sJ(6063)0",
+   "aliases": [
+    "Bbar_sJ(6063)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M257",
+   "mass": 6.0635,
+   "width": 0.026,
+   "hasListings": true
+  },
+  {
+   "id": "Xi_b(6087)",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B207",
+   "mass": 6.086996,
+   "width": 0.00243,
+   "hasListings": true
+  },
+  {
+   "id": "Xi_b(6095)",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B208",
+   "mass": 6.095116,
+   "width": 0.0005,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma_b(6097)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B181",
+   "mass": 6.0958,
+   "width": 0.031,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar_b(6097)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B181",
+   "mass": 6.0958,
+   "width": 0.031,
+   "hasListings": true
+  },
+  {
+   "id": "Sigma_b(6097)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B182",
+   "mass": 6.098,
+   "width": 0.0289,
+   "hasListings": true
+  },
+  {
+   "id": "Sigmabar_b(6097)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B182",
+   "mass": 6.098,
+   "width": 0.0289,
+   "hasListings": true
+  },
+  {
+   "id": "B_sJ(6114)0",
+   "aliases": [
+    "B_sJ(6114)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M258",
+   "mass": 6.114,
+   "width": 0.066,
+   "hasListings": true
+  },
+  {
+   "id": "Bbar_sJ(6114)0",
+   "aliases": [
+    "Bbar_sJ(6114)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "M258",
+   "mass": 6.114,
+   "width": 0.066,
+   "hasListings": true
+  },
+  {
+   "id": "Xi_b(6227)0",
+   "aliases": [
+    "Xi_b(6227)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B199",
+   "mass": 6.226782,
+   "width": 0.0186,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar_b(6227)0",
+   "aliases": [
+    "Xibar_b(6227)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B199",
+   "mass": 6.226782,
+   "width": 0.0186,
+   "hasListings": true
+  },
+  {
+   "id": "Xi_b(6227)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B180",
+   "mass": 6.227868,
+   "width": 0.0199,
+   "hasListings": true
+  },
+  {
+   "id": "Xi_b(6227)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B180",
+   "mass": 6.227868,
+   "width": 0.0199,
+   "hasListings": true
+  },
+  {
+   "id": "Omega_b(6316)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B193",
+   "mass": 6.315599,
+   "width": 0.0042,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar_b(6316)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B193",
+   "mass": 6.315599,
+   "width": 0.0042,
+   "hasListings": true
+  },
+  {
+   "id": "Xi_b(6327)0",
+   "aliases": [
+    "Xi_b(6327)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B201",
+   "mass": 6.32728,
+   "width": 0.00256,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar_b(6327)0",
+   "aliases": [
+    "Xibar_b(6327)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B201",
+   "mass": 6.32728,
+   "width": 0.00256,
+   "hasListings": true
+  },
+  {
+   "id": "Omega_b(6330)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B194",
+   "mass": 6.330259,
+   "width": 0.0047,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar_b(6330)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B194",
+   "mass": 6.330259,
+   "width": 0.0047,
+   "hasListings": true
+  },
+  {
+   "id": "Xi_b(6333)0",
+   "aliases": [
+    "Xi_b(6333)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B202",
+   "mass": 6.33269,
+   "width": 0.00192,
+   "hasListings": true
+  },
+  {
+   "id": "Xibar_b(6333)0",
+   "aliases": [
+    "Xibar_b(6333)"
+   ],
+   "reason": "no-jp",
+   "pdgid": "B202",
+   "mass": 6.33269,
+   "width": 0.00192,
+   "hasListings": true
+  },
+  {
+   "id": "Omega_b(6340)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B195",
+   "mass": 6.339669,
+   "width": 0.0018,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar_b(6340)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B195",
+   "mass": 6.339669,
+   "width": 0.0018,
+   "hasListings": true
+  },
+  {
+   "id": "Omega_b(6350)-",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B196",
+   "mass": 6.349839,
+   "width": 0.0032,
+   "hasListings": true
+  },
+  {
+   "id": "Omegabar_b(6350)+",
+   "aliases": [],
+   "reason": "no-jp",
+   "pdgid": "B196",
+   "mass": 6.349839,
+   "width": 0.0032,
+   "hasListings": true
   }
  ],
  "particles": {
