@@ -325,3 +325,89 @@ export function selectReviewCandidates(
   }
   return picked
 }
+
+export interface KbSearchHit {
+  entry: KbEntry
+  score: number
+  matched: string[]
+}
+
+function whenSearchText(when: KbWhen): string {
+  return [when.phase?.join(' '), when.codes?.join(' '), when.chain, when.jp]
+    .filter((x): x is string => typeof x === 'string' && x !== '')
+    .join(' ')
+    .toLowerCase()
+}
+
+/**
+ * 经验库的**词法检索**（不依赖 embedding）。
+ *
+ * 这是 Phase 0 的召回端：给一段主 AI 记录/查询，按 id/title/body/when 加权
+ * 打分并返回 top-k；分数与命中的字段会写回工具输出，便于人核对“为什么是它”。
+ * 真正的 applicability 判断仍由 watcher/人完成，不由这个函数越权。
+ */
+export function searchKb(
+  entries: readonly KbEntry[],
+  query: string,
+  limit = 3,
+): KbSearchHit[] {
+  const q = query.trim().toLowerCase()
+  if (q === '') return []
+  const terms = new Set<string>()
+  for (const part of q.split(/[\s,，。；;：:、()（）\[\]【】"'“”‘’/\\|]+/)) {
+    if (part.length >= 2) terms.add(part)
+  }
+  if (terms.size === 0) terms.add(q)
+  const cap = Math.max(1, Math.min(10, Math.floor(limit)))
+  const results: KbSearchHit[] = []
+  for (const entry of entries) {
+    const id = entry.id.toLowerCase()
+    const title = entry.title.toLowerCase()
+    const body = entry.body.toLowerCase()
+    const when = whenSearchText(entry.when)
+    let score = 0
+    const matched = new Set<string>()
+    if (id === q) {
+      score += 100
+      matched.add('id')
+    } else if (q.length >= 2 && id.includes(q)) {
+      score += 40
+      matched.add('id')
+    }
+    if (title.includes(q)) {
+      score += 30
+      matched.add('title')
+    }
+    if (body.includes(q)) {
+      score += 10
+      matched.add('body')
+    }
+    if (when.includes(q)) {
+      score += 20
+      matched.add('when')
+    }
+    for (const term of terms) {
+      if (term === q) continue
+      if (id.includes(term)) {
+        score += 15
+        matched.add('id')
+      }
+      if (title.includes(term)) {
+        score += 10
+        matched.add('title')
+      }
+      if (body.includes(term)) {
+        score += 4
+        matched.add('body')
+      }
+      if (when.includes(term)) {
+        score += 8
+        matched.add('when')
+      }
+    }
+    if (score > 0) results.push({ entry, score, matched: [...matched] })
+  }
+  return results
+    .sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id))
+    .slice(0, cap)
+}

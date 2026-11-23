@@ -192,3 +192,24 @@ describe('kb 两阶段提交召回', () => {
     expect(got.map((e) => e.id)).toEqual(['boundary-decision', 'hessian-decision'])
   })
 })
+
+describe('kb 词法检索（Phase 0）', () => {
+  it('按 id/title/body/when 加权排序，返回 score/matched/topK', async () => {
+    const { searchKb } = await import('../src/kb.js')
+    const mk = (id: string, title: string, when: KbEntry['when'], body: string): KbEntry => ({
+      id, title, kind: 'card', scope: 'group', confidence: 'reviewed', when, body, path: `/kb/${id}.md`,
+    })
+    const entries = [
+      mk('antibaryon-parity', '反重子：PDG 的 P 要反号', { codes: ['antibaryon-parity'] }, 'K- Lambdabar 是反重子，P 要反号。'),
+      mk('hessian-decision', 'Hessian 非正定', { codes: ['hessian-indefinite'] }, '误差不可信，先查边界。'),
+      mk('boundary-decision', '撞边界', { codes: ['param-at-boundary'] }, '先放宽或固定。'),
+    ]
+    const hits = searchKb(entries, '反重子 P 反号', 2)
+    expect(hits[0]?.entry.id).toBe('antibaryon-parity')
+    expect(hits[0]?.score).toBeGreaterThan(0)
+    expect(hits[0]?.matched).toContain('title')
+    expect(hits.length).toBeLessThanOrEqual(2)
+    expect(searchKb(entries, 'Hessian 非正定')[0]?.entry.id).toBe('hessian-decision')
+    expect(searchKb(entries, '不存在的词')).toEqual([])
+  })
+})

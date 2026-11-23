@@ -136,3 +136,51 @@ describe('auto_pwa_knowledge（插件接线）', () => {
     }
   })
 })
+
+describe('auto_pwa_knowledge 检索模式（Phase 0）', () => {
+  it('text 检索排序，并暴露 roots/sourcePath/score/mode', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'kb-plugin-search-'))
+    const savedDir = process.env.PWA_KB_DIR
+    try {
+      writeFileSync(join(root, 'init_config.yml'), '')
+      mkdirSync(join(root, 'kb', 'cards'), { recursive: true })
+      writeFileSync(
+        join(root, 'kb', 'cards', 'antibaryon.md'),
+        '---\nid: antibaryon-parity\ntitle: 反重子：PDG 的 P 要反号\nwhen:\n  codes: [antibaryon-parity]\n---\nK- Lambdabar 是反重子，P 要反号。',
+      )
+      writeFileSync(
+        join(root, 'kb', 'cards', 'hessian.md'),
+        '---\nid: hessian-decision\ntitle: Hessian 非正定\nwhen:\n  codes: [hessian-indefinite]\n---\n误差不可信。',
+      )
+      process.env.PWA_KB_DIR = join(root, 'no-personal-kb')
+      const tool = collect().find((def) => def.name === 'auto_pwa_knowledge')!
+      const out = (await tool.execute(
+        { text: '反重子 P 反号', topK: 1, analysisRoot: root },
+        { agent: { id: 'a' } },
+      )) as {
+        mode: string
+        roots: string[]
+        hits: { id: string; score: number; matched: string[]; sourcePath: string }[]
+      }
+      expect(out.mode).toBe('search')
+      expect(out.roots).toContain(join(root, 'kb'))
+      expect(out.hits).toHaveLength(1)
+      expect(out.hits[0]?.id).toBe('antibaryon-parity')
+      expect(out.hits[0]?.score).toBeGreaterThan(0)
+      expect(out.hits[0]?.matched.length).toBeGreaterThan(0)
+      expect(out.hits[0]?.sourcePath).toBe(join(root, 'kb', 'cards', 'antibaryon.md'))
+
+      const get = (await tool.execute({ id: 'antibaryon-parity', analysisRoot: root }, { agent: { id: 'a' } })) as {
+        mode: string
+        hits: { id: string; score: number }[]
+      }
+      expect(get.mode).toBe('get')
+      expect(get.hits[0]?.id).toBe('antibaryon-parity')
+      expect(get.hits[0]?.score).toBe(100)
+    } finally {
+      if (savedDir === undefined) delete process.env.PWA_KB_DIR
+      else process.env.PWA_KB_DIR = savedDir
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})

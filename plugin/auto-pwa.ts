@@ -91,7 +91,7 @@ import { modelBaselineFold, naiveAnswers,
   strictDeltaWarning,
 } from '../src/memory-fold.js'
 import { buildStateDigest, type DigestLoopState } from '../src/state-digest.js'
-import { buildKbDigest, kbVersion, loadKb, matchKb, mergeKbLayers, renderKbCatalog, selectReviewCandidates, type KbEntry, type KbFacts } from '../src/kb.js'
+import { buildKbDigest, kbVersion, loadKb, matchKb, mergeKbLayers, renderKbCatalog, searchKb, selectReviewCandidates, type KbEntry, type KbFacts } from '../src/kb.js'
 import { loadWatchRules, matchWatchRules, type WatchHit } from '../src/kb-watch.js'
 import { excerpt, matchName, nameVariants } from '../src/name-key.js'
 import { AttemptLog, needsEvaluation, summarizeAttempts } from '../src/attempt-log.js'
@@ -1026,12 +1026,17 @@ interface KbToolHit {
   kind: string
   confidence: string
   body: string
+  score: number
+  matched: string[]
+  sourcePath: string
 }
 
 interface KbToolRender {
   version: string
   total: number
   catalog: string
+  roots: string[]
+  mode: string
   hits: KbToolHit[]
 }
 
@@ -4026,8 +4031,11 @@ export function apply(ctx: Context) {
       phase: { type: 'string', description: 'propose / converge / diagnose / report' },
       chain: { type: 'string', description: '链名，如 R_KK' },
       jp: { type: 'string', description: 'J^P 组，如 "0-"' },
-      text: { type: 'string', description: '关键词（匹配 id/title/正文）' },
+      text: { type: 'string', description: '关键词/一段记录（按 id/title/正文/when 加权检索）' },
       list: { type: 'boolean', description: '只列目录，不返回全文' },
+      mode: { type: 'string', enum: ['search', 'get', 'catalog'], description: '检索模式；省略时按参数推断（id→get，text/筛选→search，无查询/list→catalog）' },
+      topK: { type: 'integer', description: '最多返回几条（默认 3，1–10）' },
+      analysisRoot: { type: 'string', description: '显式指定分析目录；省略时用本 session 的分析根（用于排查“读错目录”）' },
     },
     output: {
       schema: {
@@ -4037,6 +4045,8 @@ export function apply(ctx: Context) {
           version: { type: 'string', required: true },
           total: { type: 'integer', required: true },
           catalog: { type: 'string' },
+          roots: { type: 'array', items: { type: 'string' }, required: true },
+          mode: { type: 'string', required: true, enum: ['search', 'get', 'catalog'] },
           hits: {
             type: 'array',
             required: true,
@@ -4049,76 +4059,111 @@ export function apply(ctx: Context) {
                 kind: { type: 'string', required: true },
                 confidence: { type: 'string', required: true },
                 body: { type: 'string', required: true },
+                score: { type: 'number', required: true },
+                matched: { type: 'array', items: { type: 'string' }, required: true },
+                sourcePath: { type: 'string', required: true },
               },
             },
           },
         },
       },
       render: (_args: unknown, value: KbToolRender) => {
-        const head = `经验库 v${value.version}（${value.total} 条）`
+        const head = `经验库 v${value.version}（${value.total} 条，${value.mode}）`
+        const origin = value.roots.length > 0
+          ? `来源: ${value.roots.join(' · ')}`
+          : '来源: （无；检查 PWA_KB_DIR 或 <analysis>/kb）'
         if (value.hits.length === 0) {
           const body = value.catalog === '' ? '（库为空：把 playbook 放到 ~/.config/auto-pwa/kb/ 或 <analysis>/kb/）' : value.catalog
-          return text(`${head}\n${body}\n提示：可给 id / code / phase / text，或 list=true 看目录。`)
+          return text(`${head}\n${origin}\n${body}\n提示：可给 id / code / phase / text，或 list=true 看目录。`)
         }
         const bodies = value.hits
-          .map((hit) => `# ${hit.title}\n（${hit.kind} · ${hit.id} · ${hit.confidence}）\n\n${hit.body}`)
+          .map((hit) => {
+            const why = hit.matched.length > 0 ? ` · matched ${hit.matched.join(',')}` : ''
+            return `# ${hit.title}\n（${hit.kind} · ${hit.id} · ${hit.confidence} · score ${hit.score}${why}）\n来源: ${hit.sourcePath}\n\n${hit.body}`
+          })
           .join('\n\n---\n\n')
-        return text(`${head}\n\n${bodies}`)
+        return text(`${head}\n${origin}\n\n${bodies}`)
       },
     },
     async execute(
-      args: { id?: string; code?: string; phase?: string; chain?: string; jp?: string; text?: string; list?: boolean },
+      args: {
+        id?: string
+        code?: string
+        phase?: string
+        chain?: string
+        jp?: string
+        text?: string
+        list?: boolean
+        mode?: 'search' | 'get' | 'catalog'
+        topK?: number
+        analysisRoot?: string
+      },
       exec?: { agent?: { id?: string; sessionId?: string } },
     ) {
       const agentId = exec?.agent?.id ?? exec?.agent?.sessionId
-      const root = resolveDigestRoot(agentId)
+      const root = args.analysisRoot ?? resolveDigestRoot(agentId)
       const entries = loadKbFor(root)
+      const roots = kbRoots(root)
       const version = kbVersion(entries)
       const catalog = renderKbCatalog(entries)
+      const hasText = args.text !== undefined && args.text.trim() !== ''
       const queryGiven =
         args.id !== undefined || args.code !== undefined || args.phase !== undefined ||
-        args.chain !== undefined || args.jp !== undefined || args.text !== undefined
-      if (args.list === true || !queryGiven) {
-        return { version, total: entries.length, catalog, hits: [] as KbToolHit[] }
-      }
-      let hits: KbEntry[]
-      if (args.id !== undefined) {
-        hits = entries.filter((entry) => entry.id === args.id)
-      } else if (args.text !== undefined) {
-        const needle = args.text.toLowerCase()
-        hits = entries
-          .filter((entry) => [entry.id, entry.title, entry.body].some((field) => field.toLowerCase().includes(needle)))
-          .slice(0, 2)
-      } else {
-        const facts: KbFacts = {}
-        if (args.phase !== undefined) facts.phase = args.phase
-        if (args.code !== undefined) facts.codes = [args.code]
-        if (args.chain !== undefined) facts.chain = args.chain
-        if (args.jp !== undefined) facts.jp = args.jp
-        hits = matchKb(entries, facts, 2)
+        args.chain !== undefined || args.jp !== undefined || hasText
+      const mode: 'search' | 'get' | 'catalog' =
+        args.mode ?? (args.list === true || !queryGiven ? 'catalog' : args.id !== undefined ? 'get' : 'search')
+      const topK = Math.max(1, Math.min(10, Math.floor(args.topK ?? 3)))
+      const toHit = (entry: KbEntry, score: number, matched: string[]): KbToolHit => ({
+        id: entry.id,
+        title: entry.title,
+        kind: entry.kind,
+        confidence: entry.confidence,
+        body: entry.body,
+        score,
+        matched,
+        sourcePath: entry.path,
+      })
+      const facts: KbFacts = {}
+      if (args.phase !== undefined) facts.phase = args.phase
+      if (args.code !== undefined) facts.codes = [args.code]
+      if (args.chain !== undefined) facts.chain = args.chain
+      if (args.jp !== undefined) facts.jp = args.jp
+      const hasFacts = Object.keys(facts).length > 0
+      let hits: KbToolHit[] = []
+      if (mode === 'get') {
+        hits = args.id !== undefined
+          ? entries.filter((entry) => entry.id === args.id).map((entry) => toHit(entry, 100, ['id']))
+          : []
+      } else if (mode === 'search') {
+        const candidates = hasFacts ? matchKb(entries, facts, entries.length) : entries
+        if (hasText) {
+          hits = searchKb(candidates, args.text!.trim(), topK).map((result) =>
+            toHit(result.entry, result.score, result.matched),
+          )
+        } else {
+          hits = candidates.slice(0, topK).map((entry) => toHit(entry, 0, hasFacts ? ['when'] : []))
+        }
       }
       if (root !== undefined) {
         try {
           appendFileSync(
             join(root, 'KB-USAGE.jsonl'),
-            JSON.stringify({ ts: new Date().toISOString(), event: 'called', version, args, hits: hits.map((hit) => hit.id) }) + '\n',
+            JSON.stringify({
+              ts: new Date().toISOString(),
+              event: 'called',
+              version,
+              mode,
+              roots,
+              args,
+              hits: hits.map((hit) => hit.id),
+              scores: hits.map((hit) => ({ id: hit.id, score: hit.score })),
+            }) + '\n',
           )
         } catch {
           /* 日志失败不影响工具 */
         }
       }
-      return {
-        version,
-        total: entries.length,
-        catalog,
-        hits: hits.map((entry) => ({
-          id: entry.id,
-          title: entry.title,
-          kind: entry.kind,
-          confidence: entry.confidence,
-          body: entry.body,
-        })),
-      }
+      return { version, total: entries.length, catalog, roots, mode, hits }
     },
   }))
 
