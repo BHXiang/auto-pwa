@@ -20,8 +20,19 @@ description: 'Use when deciding whether a resonance may be added and which line 
 - **运行时默认走官方 PDG API**：读取 PDG 包自带的本地 SQLite（不联网），一次性构建本进程的候选表；`pdg-query-names.json` 不再限制“哪些态存在”。API 不可用才回退 `data/pdg.json`，并显式给 `pdg-source-fallback` 警告。可用 `PWA_PDG_SOURCE=snapshot` 强制离线快照；`PWA_PDG_PYTHON` 指定含官方 `pdg` 包的 Python。
 - `data/pdg.json` = **版本化离线快照 + 别名/衰变模式策展层**，由 `data/pdg.manifest.json` 校验和钉住；不是候选全集的唯一来源。拟合 provenance 记录 `pdg.source`、PDG edition/release、SQLite 或快照哈希。
 - **当前 `data/local-states.json` 只保留格式示例，`states: []`，不含任何实际态**；单个工作的新态写 **`<analysis>/local-states.json`**。只有经过评审且确需跨分析复用时才加入全局表，避免一个项目污染另一个项目的候选集合。两种作用域都会写入 provenance。
-- `auto_pwa_lookup` 标出来源（PDG API/快照），每个命中前缀标 **`[PDG]`** 或 **`[本地]`** —— 只有 `[PDG]` 才算"有 PDG 依据"。命中本地登记 → `validate_add` 给 **`local-not-pdg` warning**（不阻塞），提示补 `reference` 或改用 `model: ONE`。
+- `auto_pwa_lookup` 标出来源（PDG API/快照），每个命中前缀标 **`[PDG]`**、**`[本地]`** 或 **`[低可信度]`** —— 只有 `[PDG]` 才算"有 PDG 依据"。命中本地登记 → `validate_add` 给 **`local-not-pdg` warning**（不阻塞），提示补 `reference` 或改用 `model: ONE`。
 - 快照与 manifest 不符 → `pdg-integrity` 警告；修法 `npm run check:pdg`。
+
+### 低可信度：PDG 收录但没进 Summary Table（further states）
+
+PDG 有一批态**只出现在 Particle Listings、不进 Summary Table**（页眉 `OMITTED FROM SUMMARY TABLE`，或 J^P 还带 `?`）。API 能枚举它们，但**没有平均值**，所以它们不进振幅表（否则会拿假质量去拟合）。为了让模型知道"PDG 确实有这个态"，它们单列在 `db.furtherStates`：
+
+- `auto_pwa_lookup` 0 命中时会显示 `[低可信度]` 行：`id / J^P / m / Γ / 原因 / PDG id`；
+- `reason`：`no-summary-mass` = 有 J^P、无平均值（典型：`K(1830)`、`rho(1900)`、`Delta(1750)`）；`no-jp` = 有质量、J^P 未定（`K(1630)`、`D^*(2640)`）；`no-jp-and-mass` = 只登记了名字；
+- `validate_add` 命中它 → **`further-state-low-confidence` warning（不阻塞）**，J^P 与 PDG 列值冲突再给 `further-state-jp-mismatch`；
+- **怎么用**：可以把它当"存在性"证据（例如解释某个 bump 可能是 `K(1830)`），但 mass/width **必须取自具体测量并写 `reference`**；不要把它当 PDG 平均值，也不要在无引用时断言 J^P。全波分析里"已确认"的态仍应优先用 `[PDG]` 行。
+- 这份索引由 API 源生成，并同步进 `data/pdg.json`（`fetch_pdg.py` 的 `furtherStates`），所以离线快照也能看到；换 PDG edition 时随 `npm run sync:pdg` 一起更新。
+
 
 ## 名称、别名与 pdgid
 

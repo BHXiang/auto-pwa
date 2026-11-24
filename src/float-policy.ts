@@ -174,7 +174,9 @@ export function suggestFree(
   return {
     ...(tuned.freeRange !== undefined ? { freeRange: tuned.freeRange } : {}),
     rationale:
-      `首轮建议固定：${proposal.name ?? '该态'} 的 mass/width 按 PDG 取值，先只拟合耦合；` +
+      `首轮建议固定：${proposal.name ?? '该态'} 的 mass/width ` +
+      (pdg !== undefined ? '按 PDG 取值' : '按给定初始值（PDG 无平均值）') +
+      `，先只拟合耦合；` +
       `首轮 float 会吸收缺失的波/拓扑，也让 ΔNLL 难解释。` +
       (ranges.length > 0
         ? `若后续拟合出现质量 pull>2σ 或参数撞 free_range 边界，再逐个调节；可选范围 ${ranges.join('、')}。`

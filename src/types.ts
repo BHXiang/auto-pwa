@@ -131,12 +131,55 @@ export interface ResonanceDb {
   source: string
   resonances: ResonanceEntry[]
   /**
+   * PDG-listed hadrons that are NOT usable as amplitude states because PDG
+   * gives no (J^P, mass) pair for them — the "OMITTED FROM SUMMARY TABLE"
+   * entries and the states whose J^P is still "?". They carry no PDG average,
+   * so they can never be a PDG-backed proposal, but the agent must still be
+   * able to SEE that PDG knows the state (low-confidence reference: mass and
+   * width to be taken from a measurement, with `reference`).
+   *
+   * Built by scripts/pdg_api_db.py from the official SQLite and mirrored into
+   * data/pdg.json by scripts/fetch_pdg.py, so both the API and the offline
+   * fallback carry it.
+   */
+  furtherStates?: FurtherState[]
+  /**
    * mcid-keyed particle table (the PDG Monte-Carlo ID = the community
    * "PDGID": K+ = 321, K- = -321, pi0 = 111, Lambda = 3122, K(S)0 = 310).
    * Added in schema 0.5.0; older files omit it (lookups then return undefined
    * and the tooling falls back to the name-based conjugate table).
    */
   particles?: Record<string, PdgParticleInfo>
+}
+
+/**
+ * One PDG state the amplitude table cannot use. Low confidence by
+ * construction: PDG lists it, but without a summary average — so it is
+ * evidence that the state EXISTS, not evidence for its parameters.
+ */
+export interface FurtherState {
+  /** PDG spelling, e.g. "K(1830)0" / "Delta(1750)-". */
+  id: string
+  /** Analysis-friendly spellings (neutral member without the trailing 0). */
+  aliases: string[]
+  /** PDG identifier of the listing, e.g. "M088" (bare id, no edition). */
+  pdgid?: string
+  /** Absent when PDG gives no J^P ("?" in the listings). */
+  jp?: JP
+  /** GeV, when PDG quotes one (summary value; often from a single measurement). */
+  mass?: number
+  /** GeV. */
+  width?: number
+  /** C, self-conjugate states only. */
+  c?: 1 | -1
+  /**
+   * `no-summary-mass` = PDG lists it but omits it from the Summary Table
+   * (no average); `no-jp` = mass known, J^P undetermined; `no-jp-and-mass` =
+   * neither, i.e. a name-only entry.
+   */
+  reason: 'no-summary-mass' | 'no-jp' | 'no-jp-and-mass'
+  /** PDG ships listing measurements for it (individual experiments). */
+  hasListings?: boolean
 }
 
 /**

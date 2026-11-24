@@ -2,7 +2,7 @@
  * auto_pwa_lookup: query the resonance table (data/pdg.json).
  * Pure function over ResonanceDb; no I/O.
  */
-import type { LookupQuery, ResonanceDb, ResonanceEntry } from './types.js'
+import type { FurtherState, LookupQuery, ResonanceDb, ResonanceEntry } from './types.js'
 
 /**
  * Normalize a particle name for matching: lowercase, keep alphanumerics only.
@@ -71,6 +71,74 @@ export function lookupResonance(db: ResonanceDb, query: LookupQuery): ResonanceE
     return true
   })
   return hits.sort((a, b) => a.mass - b.mass)
+}
+
+function matchesFurtherName(entry: FurtherState, query: string): boolean {
+  const q = normalizeName(query)
+  if (normalizeName(entry.id) === q) return true
+  return entry.aliases.some((a) => normalizeName(a) === q)
+}
+
+/**
+ * Charge-member-independent state key: "K(1630)+", "K(1630)-" and "K(1630)0"
+ * all collapse to "k(1630)". Further states are listed once per PDG record
+ * (not per amplitude), so one line per state is what the caller wants.
+ */
+function furtherStateKey(id: string): string {
+  return id
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/bar/g, '') // antiparticle spelling of the same PDG record
+    .replace(/[+-]+$/, '')
+    .replace(/\)0$/, ')')
+}
+
+/**
+ * Query the low-confidence index: PDG-listed hadrons with no usable
+ * (J^P, mass) pair. Filters degrade gracefully — a field the PDG does not
+ * give for a state cannot match, so a `jp` query never returns a "?" state
+ * and a `massRange` query never returns a massless one. `decayTo` never
+ * matches: these entries carry no decay table.
+ *
+ * Charge members are collapsed to one entry per state (an exact name match
+ * wins, otherwise the neutral member), sorted by mass (states without a mass
+ * last), then id.
+ */
+export function lookupFurther(db: ResonanceDb, query: LookupQuery): FurtherState[] {
+  const states = db.furtherStates ?? []
+  const wanted = query.name?.toLowerCase()
+  const hits = states.filter((entry) => {
+    if (query.name !== undefined && !matchesFurtherName(entry, query.name)) return false
+    if (query.jp !== undefined && (entry.jp === undefined || entry.jp.j !== query.jp.j || entry.jp.p !== query.jp.p)) return false
+    if (query.jpc !== undefined) {
+      if (entry.jp === undefined || entry.jp.j !== query.jpc.j || entry.jp.p !== query.jpc.p) return false
+      if (query.jpc.c !== undefined && entry.c !== query.jpc.c) return false
+    }
+    if (query.massRange !== undefined) {
+      if (entry.mass === undefined || entry.mass < query.massRange[0] || entry.mass > query.massRange[1]) return false
+    }
+    if (query.decayTo !== undefined) return false
+    return true
+  })
+  const rank = (s: FurtherState): number => {
+    if (wanted !== undefined && s.id.toLowerCase() === wanted) return 0
+    const hasBar = /bar/i.test(s.id)
+    const neutral = s.id.endsWith(')0')
+    if (!hasBar && neutral) return 1
+    if (!hasBar) return 2
+    return neutral ? 3 : 4
+  }
+  // One entry per PDG state: keep the best-ranked charge member.
+  const best = new Map<string, FurtherState>()
+  for (const hit of hits) {
+    const key = furtherStateKey(hit.id)
+    const current = best.get(key)
+    if (current === undefined || rank(hit) < rank(current)) best.set(key, hit)
+  }
+  return [...best.values()].sort(
+    (a, b) =>
+      (a.mass ?? Number.POSITIVE_INFINITY) - (b.mass ?? Number.POSITIVE_INFINITY) || a.id.localeCompare(b.id),
+  )
 }
 
 /**

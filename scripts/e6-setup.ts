@@ -142,9 +142,13 @@ function main(): void {
   for (const s of specs) {
     if (!existsSync(s.dir)) {
       // **硬链接副本**：12 个 run × 60 MB 数据 ≈ 700 MB，没必要真复制。
-      // 硬链接只共享**只读**的大文件；日记在下面会被替换成新 inode（见 rmSync）。
+      // 但 `iterations/` 必须**真复制**——run 会往旧目录里重拟合，
+      // 硬链接会让它写穿到基础分析（实测：源日记 md5 会被改）。
+      // `iterations/` 只有 ~6 MB（ROOT weight 共 2.6 MB），复制代价可以忽略。
       const r = spawnSync('cp', ['-al', base, s.dir], { encoding: 'utf8' })
       if (r.status !== 0) cpSync(base, s.dir, { recursive: true })
+      rmSync(join(s.dir, 'iterations'), { recursive: true, force: true })
+      cpSync(join(base, 'iterations'), join(s.dir, 'iterations'), { recursive: true })
     }
     const padded = padRecords(real, pool, s.scale, sanitize)
     const summaryPath = join(s.dir, 'iterations', 'SUMMARY.jsonl')

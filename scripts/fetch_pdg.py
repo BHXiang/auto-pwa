@@ -174,7 +174,12 @@ def discover_baryons(api) -> list[dict]:
                 break
         except Exception:
             pass
-        out.append(entry)
+        # A baryon with no mass value is a "further state" (PDG lists the name
+        # but publishes no average).  Keeping it with mass 0.0 would make
+        # validate_add compare every sensible proposal against 0 GeV; those
+        # states are exported through furtherStates instead.
+        if entry["mass"]:
+            out.append(entry)
     return out
 
 
@@ -263,6 +268,75 @@ def extract_particles(api) -> dict[str, dict]:
             entry["i"] = i_raw
         out[str(int(mcid))] = entry
     return out
+
+
+def generic_alias(name: str) -> str | None:
+    """Neutral PDG `phi(2170)0` -> analysis spelling `phi(2170)`."""
+    return name[:-1] if name.endswith(")0") else None
+
+
+def extract_further_states(api) -> list[dict]:
+    """PDG-listed hadrons WITHOUT a usable (J^P, mass) pair.
+
+    These are the "OMITTED FROM SUMMARY TABLE" entries and the states whose
+    J^P is still "?" — PDG knows they exist, but publishes no average, so they
+    can never back an amplitude.  They are exported separately so the agent can
+    still see them as a low-confidence reference (mass/width to be taken from a
+    measurement, with an explicit `reference`).
+
+    `reason` tells the caller what is missing:
+      - no-summary-mass : J^P known, no summary mass (rho(1900), Delta(1750), ...)
+      - no-jp           : mass known, J^P undetermined (K(1630), D*(2640), ...)
+      - no-jp-and-mass  : name-only entry (B_c(1P), ...)
+    """
+    out: dict[str, dict] = {}
+    for group in api.get_particles():
+        for p in group:
+            if not (p.is_meson or p.is_baryon):
+                continue  # quarks/leptons/gauge/BSM: never amplitude states
+            j = parse_j(p.quantum_J)
+            jp = None
+            if j is not None and p.quantum_P in ("+", "-"):
+                jp = {"j": int(j) if float(j).is_integer() else j, "p": 1 if p.quantum_P == "+" else -1}
+
+            def summary(prop: str):
+                try:
+                    value = summary_value(p, prop)
+                except Exception:
+                    return None
+                return None if value is None else round(value[0], 6)
+
+            mass, width = summary("M"), summary("G")
+            if jp is not None and mass is not None:
+                continue  # belongs to the resonance table
+            reason = (
+                "no-jp-and-mass"
+                if (jp is None and mass is None)
+                else ("no-jp" if jp is None else "no-summary-mass")
+            )
+            entry: dict = {"id": p.name, "aliases": [], "reason": reason}
+            try:
+                # pdg-2026 spells the identifier "M170/2026"; keep the bare id.
+                entry["pdgid"] = str(p.pdgid).split("/")[0]
+            except Exception:
+                pass
+            alias = generic_alias(p.name)
+            if alias:
+                entry["aliases"].append(alias)
+            if jp is not None:
+                entry["jp"] = jp
+            if mass is not None:
+                entry["mass"] = mass
+            if width is not None:
+                entry["width"] = width
+            if p.self_conjugate and p.quantum_C in ("+", "-"):
+                entry["c"] = 1 if p.quantum_C == "+" else -1
+            try:
+                entry["hasListings"] = bool(list(p.masses())) or bool(list(p.widths()))
+            except Exception:
+                entry["hasListings"] = False
+            out[entry["id"]] = entry
+    return sorted(out.values(), key=lambda e: (e.get("mass", 0.0), e["id"]))
 
 
 def quantum_c(name: str) -> int | None:
@@ -439,6 +513,7 @@ def main() -> int:
         "schemaVersion": "0.6.0",
         "source": "pdg-2026 official package (pure PDG; local states live in data/local-states.json)",
         "resonances": kept,
+        "furtherStates": extract_further_states(api),
         "particles": extract_particles(api),
     }
     OUT_NEXT.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")

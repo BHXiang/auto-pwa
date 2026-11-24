@@ -73,6 +73,8 @@ export interface PdgProviderInfo {
   sqliteSha256?: string
   sqlitePath?: string
   entries: number
+  /** PDG-listed states without a usable (J^P, mass) pair (low-confidence index). */
+  furtherStates?: number
   warning?: string
 }
 
@@ -144,6 +146,7 @@ export const pdgProvider: PdgProviderInfo = {
   source,
   canonicalSha256: canonicalHash(activeOfficialDb),
   entries: activeOfficialDb.resonances.length,
+  ...(activeOfficialDb.furtherStates !== undefined ? { furtherStates: activeOfficialDb.furtherStates.length } : {}),
   ...(api.payload?.meta?.edition !== undefined ? { edition: api.payload.meta.edition } : {}),
   ...(api.payload?.meta?.releaseTimestamp !== undefined ? { releaseTimestamp: api.payload.meta.releaseTimestamp } : {}),
   ...(api.payload?.meta?.sqliteSha256 !== undefined ? { sqliteSha256: api.payload.meta.sqliteSha256 } : {}),

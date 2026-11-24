@@ -26,3 +26,11 @@ skills/debug-auto-pwa/
 # 评测绘图脚本：本地用（依赖 probe-out/，不进发布包）
 scripts/make-memory-figs.py
 .mplconfig/
+
+# 本地实验目录 / 会话 HOME / 运行产物：不入库
+.scratch/
+.dsh-home-*/
+.bwrap-empty/
+.runs/
+runs/
+blind-*/
