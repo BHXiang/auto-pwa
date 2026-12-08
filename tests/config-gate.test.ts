@@ -38,6 +38,7 @@ describe('gateConfig (run-time gate)', () => {
     expect(r.checks.map((c) => c.name)).toEqual([
       'structure',
       'cross-reference',
+      'chain-coverage',
       'two-vertex-jpc',
       'identical-symmetry',
       'sl-order',
@@ -52,6 +53,46 @@ describe('gateConfig (run-time gate)', () => {
     expect(r.resonancesExternal).toBe(false)
     expect(md5(CLEAN)).toBe(r.configMd5)
     expect(renderGate(r)).toMatch(/通过/)
+  })
+
+  it('warns when a chain has no members (0 partial waves → NLL goes positive)', () => {
+    // 2026-11-27 P3s A/B 实测：三条链只填了 pK 一条，另外两条全空 → 拟合出
+    // NLL=+25045、m_pK χ²/ndf=4307；同一份 config 把两条空链各补一个 NR 之后
+    // NLL=-247。空链必须在拟合前可见，否则整轮白跑。
+    const EMPTY_CHAIN = `Particles:
+  Jpsi: {J: 1, P: -1, mass: 3.0969}
+  eta: {J: 0, P: -1, mass: 0.5478}
+  Kp: {J: 0, P: -1, mass: 0.4937}
+  Km: {J: 0, P: -1, mass: 0.4937}
+
+DecayChains:
+  decay1:
+    Jpsi:
+      - [eta, R_KK]
+    R_KK: [Kp, Km]
+    intermediates:
+      R_KK:
+        - [J: 1, P: -1]: [phi1020]
+  decay2:
+    Jpsi:
+      - [eta, R_KK2]
+    R_KK2: [Kp, Km]
+    intermediates:
+      R_KK2: []
+
+Resonances:
+  phi1020:
+    J: 1
+    P: -1
+    model: BWR
+    parameters: [1.0195, 0.0045]
+`
+    const r = gate(EMPTY_CHAIN)
+    const cov = r.checks.find((c) => c.name === 'chain-coverage')
+    expect(cov?.ran).toBe(true)
+    expect(cov?.warnings).toBe(1)
+    expect(r.warnings.map((w) => w.code)).toContain('empty-chain')
+    expect(renderGate(r)).toMatch(/decay2/)
   })
 
   it('HARD-errors a three-body step instead of silently dropping the third daughter', () => {

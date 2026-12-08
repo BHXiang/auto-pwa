@@ -46,6 +46,14 @@ export interface IterationRecord {
   /** Whether the Hessian of the best run was positive definite. */
   hessianPositive?: boolean
   /**
+   * 本轮 promote 的审计裁决（结构化，避免靠散文/中英文正则猜）：
+   * - `kept`：promote 被保留；
+   * - `rejected`：promote 被删除审计否决，应回退（配合 `rollbackTo`）。
+   */
+  decision?: 'kept' | 'rejected'
+  /** decision=rejected 时的回退目标轮号（如 2 = iter-002）。 */
+  rollbackTo?: number
+  /**
    * The model's conclusion of THIS round: quality judgement and what to try
    * next. Written by auto_pwa_note, read by auto_pwa_history — this is the channel
    * that carries the fit conclusion into the next iteration.

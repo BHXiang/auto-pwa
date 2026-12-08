@@ -289,6 +289,46 @@ export function gateConfig(
   const referenced = new Set(occ.flatMap((o) => o.names))
   const definedUnreferenced = Object.keys(config.resonances).filter((n) => !referenced.has(n))
 
+  // --- 2b. chain coverage: every chain must contribute at least one wave ---
+  // 空 [J,P] 组是合法 YAML，骨架阶段也很自然，但整条链一个成员都没有时该链
+  // **贡献 0 个分波**：模型退化成剩下几条链，数据区振幅被压小，NLL 会变成很大
+  // 的**正值**、χ²/ndf 上千，拟合跑完也没有信息量（2026-11-27 P3s A/B：A 臂
+  // 三条链只填了 pK 一条 → NLL=+25045、m_pK χ²/ndf=4307；同一份 config 把另外
+  // 两条链各种一个 NR 之后 NLL=-247）。拟合前必须让人看见。
+  //
+  // 只看**末级中间态**：它自己衰变到两个末态粒子（`R_sub -> a + b`）的那一层。
+  // 共享的 R_chi（χc1）有成员不代表这条链有振幅——真正决定分波数的是
+  // R_pK / R_KL / R_pL 这种两体子系统；它们空着，整条链就是 0 个分波。
+  const emptyChains: string[] = []
+  for (const [chain, spec] of Object.entries(config.decayChains)) {
+    const intNames = new Set(Object.keys(spec.intermediates))
+    const terminal = spec.steps
+      .filter((s) => intNames.has(s.mother) && !s.daughters.some((d) => intNames.has(d)))
+      .map((s) => s.mother)
+    const pool = terminal.length > 0 ? terminal : Object.keys(spec.intermediates)
+    const members = pool.reduce(
+      (n, name) => n + (spec.intermediates[name]?.groups ?? []).reduce(
+        (k, g) => k + g.names.length, 0),
+      0,
+    )
+    const names = pool.join('/')
+    if (members === 0) emptyChains.push(names === '' ? chain : `${chain}（${names}）`)
+  }
+  push(
+    { name: 'chain-coverage', ran: true },
+    {
+      errors: [],
+      warnings: emptyChains.map((c) =>
+        warn(
+          'empty-chain',
+          `链 ${c} 的所有 [J,P] 组都为空 → 该链贡献 **0 个分波**，模型退化：拟合会得到很大的**正** NLL` +
+            `（数据区振幅被其它链压小）和上千的 χ²/ndf，这一轮基本白跑。先给每条链种一个 NR（model: ONE）` +
+            `或 PDG 态再提交拟合。`,
+        ),
+      ),
+    },
+  )
+
   // --- 3. two-vertex J^PC / C (per unique intermediate) -------------------
   const maxL = options.maxL ?? config.constraints.maxL ?? 4
   if (options.skipPhysics !== true && !resonancesExternal && db !== undefined) {

@@ -1,14 +1,20 @@
 /**
- * pwa-guard：init_config.yml 写文件无人硬门禁（兜底硬规则，无需人工参与）。
+ * pwa-guard：init_config.yml 与**信任锚**的兜底写门禁（config.yml 不拦）。
  *
- * 机制：ctx.tools.guard 注册单调 deny 守卫——write/edit 直接写 init_config.yml、
- * bash 对它的显式写（重定向/tee/sed -i）一律拒绝，理由指向
- * auto_pwa_init_config。guard 只能 deny 不能放行，模型无法绕过；
- * 合法路径（auto_pwa_init_config 内部用 node fs 原子写）不受影响。
+ * 2026-11 设计调整后，物理门禁在 **提交拟合时**（auto_pwa_run_fit 的 config
+ * gate + auto_pwa_validate_config + provenance md5）。写时不再拦 config.yml /
+ * variant yml —— 那是盖错关卡（盖不住变体 yml / 外部 Resonances include，还会
+ * 把系统检验堵死）。但有两类写仍然必须拦：
  *
- * config.yml 不在守卫范围内：写时拦证明是错的关卡（盖不住变体 yml / 外部
- * Resonances include，还把系统检验堵死）。改由"跑前门禁 + provenance 记录"
- * 保证 —— 见 src/config-gate.ts、src/provenance.ts 与 auto_pwa_validate_config。
+ *   1. `init_config.yml`：它是"从零建 config"的一次性产物，必须走
+ *      auto_pwa_init_config（物理校验 → 渲染 → 原子写），手写会绕过物理门禁；
+ *   2. 信任锚 `data/pdg.json`、`data/pdg.manifest.json`、
+ *      `data/lineshape-conventions.json`：门禁的"PDG 依据/线形"判定靠它们，
+ *      模型不能改写（否则等于用自己造的数据通过检查）。PDG 表用
+ *      `npm run check:pdg -- --write` 重新生成并提交评审。
+ *
+ * guard 是单调 deny（不能 force-allow），模型无法绕过；auto_pwa_init_config
+ * 内部用 node fs 原子写，不受影响。
  */
 import { Context } from '@deepseek-ai/cordis'
 import { configWriteGuard } from './pwa-utils.js'

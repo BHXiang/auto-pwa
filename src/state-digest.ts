@@ -63,13 +63,28 @@ export function buildStateDigest(input: DigestInput): string {
   )
   const fold = modelBaselineFold(sorted)
   const naive = naiveAnswers(sorted)
-  const rejected = sorted.filter((r) => r.kind === 'removed' || /回退|回滚|被拒|否决|被否|不采纳/.test(r.title))
+  const rejected = sorted.filter((r) =>
+    r.decision === 'rejected' ||
+    r.kind === 'removed' ||
+    /回退|回滚|被拒|否决|被否|不采纳|reject|revert|rollback|not retained|discard/i.test(r.title),
+  )
 
   const pad = (n: number): string => String(n).padStart(3, '0')
   const lines: string[] = ['<system-reminder>', 'auto-pwa 当前状态（代码生成，非模型记忆；据此决策，不要凭印象）']
   lines.push(`分析目录: ${analysisRoot}`)
   lines.push(`最近一轮: iter-${pad(last.iter)} [${last.kind}] ${cut(last.title, 80)}`)
-  if (fold.baseIter !== null) {
+  // 结构化回退（auto_pwa_note 的 decision=rejected / rollbackTo）优先于 default-last：
+  // 否则被审计否决的 promote 会继续当 base，下一轮在错误地基上“补全多重态”。
+  const proseRb = /(?:revert|rollback|回退|回滚)\D{0,20}iter-(\d+)/i.exec(last.nextPlan ?? '')
+  const rollbackTarget = last.rollbackTo ?? (last.decision === 'rejected' ? fold.baseIter ?? undefined : undefined) ??
+    (proseRb !== null ? Number(proseRb[1]) : undefined)
+  if (last.decision === 'rejected' || last.rollbackTo !== undefined || proseRb !== null) {
+    const tgt = rollbackTarget !== undefined ? `iter-${pad(rollbackTarget)}` : '（未写 rollbackTo）'
+    lines.push(`⚠ 上轮审计否决了 promote：建议回退到 ${tgt}。下一轮 base 用 ${tgt} 的 config——磁盘上的 init_config 可能仍含被否决的态。`)
+  }
+  if (rollbackTarget !== undefined) {
+    lines.push(`ΔNLL 比对基线（回退后）: iter-${pad(rollbackTarget)}（由 decision=rejected / rollbackTo 指定）`)
+  } else if (fold.baseIter !== null) {
     const disagree =
       naive.maxIter !== null && naive.maxIter !== fold.baseIter
         ? ` ⚠️ 最后一条记录是 iter-${pad(naive.maxIter)}——"取最新一轮"会答错`

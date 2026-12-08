@@ -688,7 +688,12 @@ export function validateResonanceAddition(
     warnings.push(
       warn(
         'no-listed-mode',
-        `PDG lists no ${decayTo.join(' ')} decay mode for ${proposal.name} — a data gap, not a physics veto`,
+        `PDG lists no ${decayTo.join(' ')} decay mode for ${proposal.name}. ` +
+          `分两种情况，别一律当"数据缺口"：` +
+          `(a) 该态在 PDG 里列了别的道、只是通用写法对不上（N Kbar vs p K-）→ 可以继续，但要给 reference；` +
+          `(b) **物理上不允许** → 先做守恒检查：B（重子数）、S（奇异数）、Q（电荷）在这个顶点上必须守恒。` +
+          `例：pΛ̄ 是 B=0,S=+1（Λ̄ 带 s̄），介子 ω(2220)/φ(2170) 是 S=0、重子 Ω 是 B=1——都不许进来；` +
+          `K_2(2250)⁺ 是 S=+1 才对得上。`,
       ),
     )
   }
