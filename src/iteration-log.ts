@@ -25,6 +25,17 @@ export interface IterationLogOptions {
   rootDir: string
 }
 
+/**
+ * Coerce an iteration label to a finite number.
+ * Accepts 7, "7" and "iter-007" (hand-written SUMMARY lines sometimes carry
+ * the string label; `Math.max("iter-001")` yields NaN -> `iter-NaN` dirs).
+ */
+function iterNumber(value: unknown): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : Number.NaN
+  const m = /(\d+)/.exec(String(value ?? ''))
+  return m !== null ? Number(m[1]) : Number.NaN
+}
+
 export class IterationLog {
   readonly rootDir: string
   readonly summaryPath: string
@@ -36,7 +47,10 @@ export class IterationLog {
 
   /** The next iteration number (max of log records and existing iter dirs + 1). */
   nextIter(): number {
-    const fromLog = this.readAll().map((r) => r.iter)
+    // Coerce: records written by hand may carry "iter-001" instead of 1.
+    const fromLog = this.readAll()
+      .map((r) => iterNumber(r.iter))
+      .filter((n) => Number.isFinite(n))
     const fromDirs = listIterations(this.rootDir)
       .map((d) => {
         // Parse the DIR NAME, not the full path: the root may itself contain
@@ -125,7 +139,12 @@ export class IterationLog {
         // Skip malformed lines rather than losing the whole diary.
       }
     }
-    return records.sort((a, b) => a.iter - b.iter)
+    return records.sort((a, b) => {
+      const an = iterNumber(a.iter)
+      const bn = iterNumber(b.iter)
+      return (Number.isFinite(an) ? an : Number.MAX_SAFE_INTEGER) -
+        (Number.isFinite(bn) ? bn : Number.MAX_SAFE_INTEGER)
+    })
   }
 
   /** Re-render index.html and each iter-N/report.html from the records. */

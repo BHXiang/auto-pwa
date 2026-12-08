@@ -54,6 +54,52 @@ import traceback
 import torch
 import numpy as np
 
+
+def preload_root_core() -> str | None:
+    """用**真实文件名**先把 ROOT 的 libCore 载入，再让 ctpwa 去 import。
+
+    2026-11-27 的段错误根因：这台机器的 ROOT 是官方 CI tarball（build tree，
+    lib/libCore.so 的 SONAME 不带版本），而 ctpwa wheel 的 DT_NEEDED 写的是
+    libCore.so.6.40，于是动态链接器通过 ~/pkgs/root/lib/libCore.so.6.40 这个
+    **符号链接**把 libCore 载进来。ROOT 的自动定位（relocation）看到带版本后缀
+    的文件名，误判成 gnuinstall 布局，include 目录算成相对的 `../include`；
+    等到 TFile/TTree 写入第一次初始化 Cling 时：
+
+        TFile::TFile → TUrl::TUrl → TEnv::Getvalue → TROOT::InitInterpreter
+        → CreateInterpreter → "module map file '../include/ROOT.modulemap' not found"
+
+    模块建不出来 → 段错误（SIGSEGV，Python 接不住），且发生在 writeResult 里，
+    整轮拟合白跑。先用 dlopen 把 `libCore.so`（不带版本、真实路径）灌进进程，
+    链接器按 inode 复用这份映射，ROOT 就能算对 prefix，Cling 正常初始化。
+
+    返回实际预载的路径（失败/跳过返回 None，绝不抛异常——修不了也不能挡住拟合）。
+    """
+    if os.environ.get("CTPWA_NO_ROOT_PRELOAD"):
+        return None
+    import ctypes
+
+    cand_dirs: list[str] = []
+    rootsys = os.environ.get("ROOTSYS")
+    if rootsys:
+        cand_dirs.append(os.path.join(rootsys, "lib"))
+    cand_dirs += [p for p in os.environ.get("LD_LIBRARY_PATH", "").split(":") if p]
+    cand_dirs.append(os.path.expanduser("~/pkgs/root/lib"))
+    seen = set()
+    for d in cand_dirs:
+        if d in seen:
+            continue
+        seen.add(d)
+        path = os.path.join(d, "libCore.so")
+        if not os.path.isfile(path):
+            continue
+        try:
+            ctypes.CDLL(path, mode=ctypes.RTLD_GLOBAL)
+        except OSError as e:
+            sys.stderr.write(f"[aifit] libCore 预载失败（{path}）: {e}\n")
+            continue
+        return path
+    return None
+
 # fit.py 在本驱动里是符号链接（iter_start 把 fit.py -> 插件 scripts/aifit.py），
 # 所以必须用 realpath 才能定位同目录的 pwa_optimizer.py（符号链接所在目录里没有）。
 # 兜底：PWA_OPTIMIZER_DIR 或把 pwa_optimizer.py 一并放在 fit.py 旁边（复制而非
@@ -258,20 +304,52 @@ def analyze_interference(elements, npartials: int, names: list[str]) -> dict:
 
 
 def read_interference_from_root(root_path: str) -> dict:
-    """从 weight_best.root 读取干涉矩阵 + 波名（uproot，无 GPU）。"""
+    """从 weight_best.root 读取干涉矩阵 + 波名（uproot，无 GPU）。
+
+    key 兼容三代 ctpwa：
+      * `interference_rec` —— 0.3.2x 起重构口径（重建侧，带效率 MC；与
+        getFitFractions 的分母同源），另有 `interference_gen`（产生侧 truth）；
+      * `interference`     —— 0.3.15/更早的单矩阵写法。
+    旧实现只找 `interference`，在 0.3.26+ 上必然 KeyInFileError（本轮实测：
+    文件里明明有 interference_rec，却报"干涉矩阵不可用"）。
+    """
     try:
         import uproot
     except Exception as e:
         return {"available": False, "reason": f"uproot 不可用: {type(e).__name__}: {e}"}
     try:
         f = uproot.open(root_path)
-        mobj = f["interference"]
+        keys = {k.split(";")[0] for k in f.keys()}
+        key = next((k for k in ("interference_rec", "interference", "interference_gen")
+                    if k in keys), None)
+        if key is None:
+            return {"available": False,
+                    "reason": f"文件里没有干涉矩阵（找过 interference_rec/interference/"
+                              f"interference_gen；现有: {sorted(keys)[:8]}...）"}
+        mobj = f[key]
         elements = mobj.member("fElements")
-        n = int(mobj.member("fNrows")) if "fNrows" in getattr(mobj, "members", {}) else int(round(len(elements) ** 0.5))
+        try:
+            n = int(mobj.member("fNrows"))
+        except Exception:  # noqa: BLE001 - 老版本可能没有 fNrows
+            n = int(round(len(elements) ** 0.5))
         legend_tree = f["legends"]
         raw = legend_tree["legend"].array()[0]
         names = [s.decode() if isinstance(s, bytes) else str(s) for s in raw]
-        return analyze_interference(elements, n, names)
+        out = analyze_interference(elements, n, names)
+        out["sourceKey"] = key
+        # 产生侧 truth 矩阵（有就一起给，文献口径的 FF 用它）
+        if "interference_gen" in keys and key != "interference_gen":
+            try:
+                gm = f["interference_gen"]
+                ge = gm.member("fElements")
+                gn = int(round(len(ge) ** 0.5))
+                gen = analyze_interference(ge, gn, names)
+                if gen.get("available"):
+                    out["gen"] = {"sourceKey": "interference_gen",
+                                  "matrix": gen.get("matrix"), "fractions": gen.get("fractions")}
+            except Exception as e:  # noqa: BLE001 - 产生侧缺失不影响重建侧
+                out["genReason"] = f"{type(e).__name__}: {e}"
+        return out
     except Exception as e:
         return {"available": False, "reason": f"读取失败: {type(e).__name__}: {e}"}
 
@@ -632,7 +710,7 @@ def build_best_json(opt: UnifiedPWAOptimizer, final_params: torch.Tensor, result
     # 分波贡献（phsp_truth 门控；用与拟合同源的统一 Hessian 做误差传播）
     # CPU 后端注意：ctpwa 的 getFitFractions/getEfficiency 入口仍然 TORCH_CHECK
     # CUDA 张量（Analysis.cu），CPU 构建一调用就抛，所以这里直接跳过并说明。
-    if getattr(opt, "device", "cuda") == "cpu":
+    if os.environ.get("PWA_SKIP_FRACTIONS") == "1" or getattr(opt, "device", "cuda") == "cpu":
         warnings.append(
             "cpu-backend: ctpwa 的 getFitFractions 目前只接受 CUDA 张量（CPU 构建也会 TORCH_CHECK 失败）"
             "—— 分波份额不可用；需要份额请用 target:\"gpu\"/\"slurm\"。"
@@ -653,7 +731,7 @@ def build_best_json(opt: UnifiedPWAOptimizer, final_params: torch.Tensor, result
             warnings.append(f"getFitFractions 不可用（需要 config 的 phsp_truth？）: {type(e).__name__}: {e}")
 
     # 分支比：旧 ctpwa 构建没有该 API —— 有才试，没有不刷警告
-    if hasattr(opt.analysis, "getBranchFractions"):
+    if hasattr(opt.analysis, "getBranchFractions") and os.environ.get("PWA_SKIP_FRACTIONS") != "1":
         try:
             bf = opt.analysis.getBranchFractions(coupling)
             names = list(opt.analysis.getAmplitudeNames())
@@ -764,6 +842,54 @@ def warm_start_params(opt: UnifiedPWAOptimizer, warm_path: str, initial: torch.T
     }
 
 
+def write_run_artifacts(opt: UnifiedPWAOptimizer, result: dict, run_id: int,
+                         outdir: str = "results", mode: str = "a") -> None:
+    """每 run 的参数与 Hessian 落盘（真实拟合回溯用；口径与 example/fit.py 一致）。
+
+    parameters.txt: run 头（NLL/PD/status/iters）+ 每行 `name<TAB>value<TAB>error`；
+                    固定参考 Re(0)/Im(0) 与贴边参数（无统计误差）误差写 nan。
+    hessian.txt:    run 头 + 参数名行 + 完整 Hessian（n_params x n_params）。
+    """
+    import math
+    try:
+        params = result["final_params"].detach().cpu().reshape(-1)
+        n = int(params.numel())
+        names = [_param_label(opt, k) for k in range(n)]
+        nc = int(opt.n_coupling_free)
+        errs = [math.nan] * n
+        for arr, start in ((result.get("coupling_real_errors"), 1),
+                           (result.get("coupling_imag_errors"), nc + 1)):
+            if arr is not None:
+                for j, e in enumerate(arr.detach().cpu().reshape(-1).tolist()):
+                    if start + j < n:
+                        errs[start + j] = float(e)
+        rse = result.get("res_errors")
+        if rse is not None:
+            for j, e in enumerate(rse.detach().cpu().reshape(-1).tolist()):
+                if 2 * nc + j < n:
+                    errs[2 * nc + j] = float(e)
+        nll = float(result["final_nll"])
+        pd = result.get("is_positive_definite")
+        with open(os.path.join(outdir, "parameters.txt"), mode) as f:
+            f.write(f"# run {run_id}  NLL={nll:.6f}  PD={pd}  "
+                    f"status={result.get('optimizer_status')}  iters={result.get('iterations')}\n")
+            f.write("# name\tvalue\terror\n")
+            for k in range(n):
+                f.write(f"{names[k]}\t{params[k].item():.10g}\t{errs[k]:.6g}\n")
+            f.write("\n")
+        hess = result.get("hessian_full")
+        with open(os.path.join(outdir, "hessian.txt"), mode) as f:
+            f.write(f"# run {run_id}  NLL={nll:.6f}  PD={pd}  n={n}\n")
+            f.write("# " + "\t".join(names) + "\n")
+            if hess is not None:
+                H = hess.detach().cpu()
+                for r in range(min(n, H.shape[0])):
+                    f.write("\t".join(f"{float(H[r, c]):.6e}" for c in range(min(n, H.shape[1]))) + "\n")
+            f.write("\n")
+    except Exception as e:  # noqa: BLE001
+        print(f"[aifit] 写 parameters.txt/hessian.txt 失败（run {run_id}）: {type(e).__name__}: {e}", flush=True)
+
+
 def _run_fit(args: argparse.Namespace) -> int:
     """完整拟合：example/fit.py 同源优化器（多起点 + polish + Hessian 诊断） -> fit.json。"""
     try:
@@ -850,6 +976,7 @@ def _run_fit(args: argparse.Namespace) -> int:
                 tolerance_change=opts["tol_change"], history_size=opts["history_size"],
             )
             results.append(result)
+            write_run_artifacts(opt, result, i, mode='w' if i == 0 else 'a')
             # 每 run 的正定/误差口径与 fit.py 一致：可行子空间（剔除贴边活跃参数），
             # 而不是全自由块 all(eig>0) —— 后者会把被 free_range 钉住的合法约束极小
             # 误报成"不定"。诊断失败时回退到内核的全自由块判据（不丢整轮结果）。
@@ -901,8 +1028,10 @@ def _run_fit(args: argparse.Namespace) -> int:
         try:
             nll_before = float(best["final_nll"])
             pd_before = bool(best.get("positiveDefinite", False))
+            # ctpwa 0.3.27 的 getHessian 第 5 次调用会 segfault（example/fit.py 同样）。
+            # 这里把 polish 限到 1 步，使总 getHessian 调用 < 5；ctpwa 修复后再放开。
             p2, nll2, pd2 = opt.polish_damped_newton(
-                best["final_params"], max_steps=int(opt.optimizer_polish_steps))
+                best["final_params"], max_steps=min(1, int(opt.optimizer_polish_steps)))
             # 采纳条件与 example/fit.py 一致：NLL 不显著变差，**或**正定判定变好。
             # 只在 nll2 <= final_nll 时采纳是旧行为：它丢掉的正是"贴边活跃被处理对、
             # 可行子空间由不定变正定、但 NLL 涨了 1e-6 量级"的那个点 → 误差仍是空的。
@@ -997,12 +1126,28 @@ def _run_fit(args: argparse.Namespace) -> int:
     if warm_report is not None:
         out["fit"]["warm"] = warm_report
 
+    # ---- 先落盘 fit.json，再做 writeResult ----
+    # writeResult 是整条链路上唯一在 C++ 层工作的步骤（TFile/TTree/StreamerInfo），
+    # 它崩的时候是 SIGSEGV，Python 接不住 → 进程直接死，后面什么也写不出来。
+    # 2026-11-27 的 GPU 测试就是这样：NLL 收敛、polish 也跑完，writeResult 里
+    # ROOT 段错误，结果 fit.json 根本没生成，整轮拟合白跑（A/B 测试把它当成"失败"
+    # 反复重启）。所以这里先写一份 status=pending 的完整结果，writeResult 成功
+    # 后再覆盖成最终版本；崩溃时至少留下 NLL/参数/Hessian 可回溯。
+    out["fit"]["weights"] = {"path": "results/weight_best.root", "status": "pending"}
+    try:
+        write_json(args.json, out)
+    except Exception as e:  # noqa: BLE001
+        # 落盘失败不能挡住后面的拟合产出（fit.json 最终还会再写一次）
+        print(f"[aifit] 预写 fit.json 失败: {type(e).__name__}: {e}", flush=True)
+
     # 保存权重文件（auto_pwa_evaluate 用）；失败只降级 warning。
     try:
         if opt.has_free_res:
             opt.analysis.reCalcAmp(opt.extract_theta_phys(final_params))
         opt.analysis.writeResult(final_params, "results/weight_best.root", 0)
+        out["fit"]["weights"]["status"] = "ok"
     except Exception as e:
+        out["fit"]["weights"]["status"] = f"failed: {type(e).__name__}"
         out["fit"]["warnings"].append(f"writeResult 失败（weight_best.root 未生成）: {type(e).__name__}: {e}")
 
     # 干涉矩阵：直接从刚写出的 weight_best.root 读取（引擎已算好，读回即可；
@@ -1047,6 +1192,12 @@ def _run_fit(args: argparse.Namespace) -> int:
 
 def main(argv: list[str]) -> int:
     args = parse_args(argv)
+    # 必须在任何 `import ctpwa` 之前：让 ROOT 的 libCore 以真实文件名先占位，
+    # 否则 ROOT 会把安装前缀算错，第一次写 ROOT 文件时 Cling 初始化就段错误
+    # （详见 preload_root_core 的注释）。
+    preloaded = preload_root_core()
+    if preloaded and os.environ.get("CTPWA_VERBOSE"):
+        print(f"[aifit] ROOT libCore 预载: {preloaded}", flush=True)
     if args.runs < 1:
         return finish({"schemaVersion": SCHEMA_VERSION, "status": "usage-error",
                        "error": {"code": "invalid-runs", "message": "--runs 必须 >= 1"}},

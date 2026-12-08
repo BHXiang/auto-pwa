@@ -105,13 +105,29 @@ export function detectGpuAvailability(python: string, ldLibraryPath: string): st
   if (python.includes('/') && !existsSync(python)) return `ctpwa python not found: ${python}`
   // Cheap synchronous probe: torch.cuda.is_available() via the env python.
   const env = ldLibraryPath !== '' ? { ...process.env, LD_LIBRARY_PATH: ldLibraryPath } : { ...process.env }
-  const r = spawnSync(python, ['-c', 'import torch; print(torch.cuda.is_available())'], {
-    encoding: 'utf8',
-    timeout: 30_000,
-    env,
-  })
+  // 探针同时报告显存：GPU 被上一个（可能没退干净的）拟合占着时，ctpwa 会在
+  // writeResult 的最后一步 OOM（2026-11-27 P3s B 臂：起跑时已占 3.6/8.5 GiB，
+  // 干涉矩阵要 230 MiB 拿不到 → weight_best.root 缺 interference_rec）。宁可
+  // 现在 fail-fast，也不要在几十分钟后丢掉整轮结果。
+  const probe = 'import torch; a=torch.cuda.is_available(); ' +
+    'print("True", *torch.cuda.mem_get_info()) if a else print("False")'
+  const r = spawnSync(python, ['-c', probe], { encoding: 'utf8', timeout: 30_000, env })
   const out = (r.stdout ?? '').trim()
-  if (r.status === 0 && out === 'True') return undefined
+  if (r.status === 0 && out.split(/\s+/)[0] === 'True') {
+    const [, freeStr, totalStr] = out.split(/\s+/)
+    const free = Number(freeStr)
+    const total = Number(totalStr)
+    if (Number.isFinite(free) && Number.isFinite(total) && total > 0) {
+      const freeGiB = free / 2 ** 30
+      const totalGiB = total / 2 ** 30
+      if (freeGiB < 4) {
+        return `GPU 显存不足：空闲 ${freeGiB.toFixed(1)} / ${totalGiB.toFixed(1)} GiB（阈值 4 GiB）。` +
+          '通常是有残留的拟合进程占着卡：等它退出（或 kill 掉）再提交；' +
+          '否则 ctpwa 会在 writeResult 的干涉矩阵/份额一步 OOM，整轮结果白跑。'
+      }
+    }
+    return undefined
+  }
   return `no CUDA device available to torch (probe said "${out || (r.error ? r.error.message : 'no output')}"); ` +
     'ctpwa will fall back to its CPU backend (20-60x slower). Use target:"cpu" for small/smoke fits, ' +
     'or target:"slurm" on a cluster. If the probe says "no output" / module-not-found, the host process is ' +
