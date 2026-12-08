@@ -2,9 +2,9 @@
  * kb-query：用一组"事实"查询经验库，打印 目录 / 指针 / 命中全文。
  *
  * 用法：
- *   npx tsx scripts/kb-query.ts --root docs/kb-sample --phase propose --candidates 3
- *   npx tsx scripts/kb-query.ts --root docs/kb-sample --code nll-sentinel --nll 1e30
- *   npx tsx scripts/kb-query.ts --root docs/kb-sample --phase propose --candidates 1   # 不该命中
+ *   npx tsx scripts/kb-query.ts --root data/kb --phase propose --candidates 3
+ *   npx tsx scripts/kb-query.ts --root data/kb --code nll-sentinel --nll 1e30
+ *   npx tsx scripts/kb-query.ts --root data/kb --phase propose --candidates 1   # 不该命中
  *
  * 它验证的是"事实 → 匹配 → 三层渲染"这条链路；投递位置（目录/指针/软门禁）
  * 由插件侧决定，见 docs/kb-invocation-experiment.md。
@@ -23,7 +23,7 @@ function num(name: string): number | undefined {
   return Number.isFinite(value) ? value : undefined
 }
 
-const root = arg('root') ?? 'docs/kb-sample'
+const root = arg('root') ?? 'data/kb'
 const facts: KbFacts = {}
 const phase = arg('phase')
 if (phase !== undefined) facts.phase = phase

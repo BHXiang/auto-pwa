@@ -28,11 +28,11 @@ description: 'Use when performing partial wave analysis (分波分析) with the 
 1. **问用户**（`ask_user_question`，一轮一组）：反应道与母粒子、末态、数据与 MC 的路径/格式(`dat`|`ROOT`)/树名/branch 顺序、是否含本底、`maxL` 与势垒半径约定。**数据路径必须用户给，不要猜。**
 2. **研究可达性**（不需要 config）：对每个假想中间态跑 `auto_pwa_decay_check`（A→R+B 允许的 J^P + 阈值 + 阈值下的 PDG 候选），用 `auto_pwa_lookup` 确认候选真实存在（J^P/质量/宽度/衰变模式）。想要"每个中间态到底能放哪些 [J,P] 波、有哪些 PDG 候选"的完整答案：先用 `auto_pwa_init_config` 以 `preview: true` + **空 `resonances`** 生成骨架（或直接写文件），再对骨架跑 `auto_pwa_jpc_check`——它给出两顶点交集 J^PC、C 三态，以及**按阈值过滤**的候选（含 `thresholdMargin` on-shell 余量、`decaysTo`、C 是否已知；超阈值候选被排除并报 `filteredAboveThreshold`）。
 3. **生成**：`auto_pwa_init_config`（结构化 spec）。粒子**优先只写 pdgid**（π⁰=111、K⁺=321、K⁻=−321、p=2212、Λ=3122…），J/P/质量自动取自 PDG，并自动获得全同/正反/自共轭/C 校验。**用户原 `Particles` 里的 `polarization` 必须原样写进 spec**（典型：e⁺e⁻ 产生的 J/ψ 为 `[-1, 1]`，仅横向；省略 = ctpwa 用全部 2J+1 态，物理不同）——覆盖已有 `init_config.yml` 却漏写时工具会报 `dropped-particle-field`。不写 `plot` 会自动生成每个**末态**二体步的 1D 质量谱 + 衰变角分布（写 `plot: []` 才关掉）——**不要**关掉，否则拟合输出没有分布可供 `auto_pwa_evaluate` 判断。传 `dir` 后还会检查 Data/MC 文件是否存在（缺文件只 warning）。先 `preview: true` 看文本与 reviewSummary，确认无误再写。
-   **多体第一级拓扑（4/5 体先枚举，不要求全写）**：n 体末态的第一级产生也是二体，先枚举所有可能划分——
-   - n=4：`C(4,1)=4` 个 **1+3**（A + R_BCD、B + R_ACD…）+ `3` 个 **2+2**（R_AB + R_CD、R_AC + R_BD、R_AD + R_BC）；
-   - n=5：`5` 个 **1+4** + `10` 个 **2+3**；n=6 还加 `15` 个 **2+4** 和 `10` 个 **3+3**。
-   1+3 里 bachelor 的 J^P 已知（用 `auto_pwa_decay_check`）；2+2/多中间态侧用 `auto_pwa_jpc_check`，注意 `A -> R1 + R2` 的产生顶点两侧都是中间态。**数据不一定增强所有划分，但“省略某个划分”必须是有意识的物理决定，不能因为没想到而漏掉**。`auto_pwa_init_config` 的 preview/review 和 `auto_pwa_config_view` 现在都会打印 `第一级拓扑（n 体，已写 x/y）`，`[ ]` 行就是尚未纳入的划分。**不强制**：写文件不会被拒；未覆盖时会打 `topology-incomplete` warning，建议在 `spec.topology.excluded` 里逐条写 `{kind, particles:[sideA, sideB], reason}` 记录排除理由，至少在回答里说明取舍。不要用一句“数据不一定支持”带过。
-   **2+2 的产生顶点 C 必须逐组对检查**：`A -> R1 + R2`，要求 `C(R1)·C(R2)=C(A)`。例如 `J/ψ -> f0(0^+) + a0(0^+)` 是 `(+1)(+1)=+1 ≠ -1`，**C 禁戒**；不能因为两侧都是中间态、单个 R 的 `cRequired` 为 null 就放行。C(R) 从各自衰变顶点推导，不要用带电别名去猜 C。
+   **多体末态（4/5/6 体）**：第一级产生也是二体，先把所有划分枚举出来再谈共振态——数量、C 检查、
+   未纳入划分的理由，见 KB `four-body-topology`；尝试矩阵/剪枝/组合见 `four-body-attempt-matrix`、
+   `four-body-pruning-combination`；**开工前**按 KB `four-body-goal-template` 建 goal（这几张卡随包
+   发布在 `data/kb`，`auto_pwa_knowledge({id})` 直接可读）。`auto_pwa_init_config` preview 与
+   `auto_pwa_config_view` 会打印覆盖率。
    **一个 `decay1` 标签可以放多个产生模式**（如 `Jpsi: [[etap,R_3pi],[pi0,R_etaprho]]`），ctpwa 会按模式展开成内部多条链；写成 `decay1`/`decay2` 只是组织/可读性选择，**不是工具限制**。只有要表达交换拓扑的 `Constraints.trans` 时，按 gate 建议拆成独立链更清晰（ctpwa 按链名/中间态子串匹配，与 label 无关）。
    **Constraints 的设计（2026）**：**键白名单 + 形状检查，名字/语义不预检**。允许键：`maxL / bf_d / has_bf / identical / trans / fix_var / free_var / var_range / var_equal / gauss_constr / free_phsp_amplitudes`。`trans` 可以写完整链代号、中间态名、任意片段、3 个以上名称；ctpwa 自己匹配，未匹配/没配对的项由 stderr 报告，并用 `nFreeParams`（有/无 Constraints 的对比）兜底 no-op。物理对错交给 ΔNLL + 记录，**不做名字白名单硬拦**。
 4. **人工复核闸门**：把 `reviewSummary` 交给用户确认（`requiresHumanReview`）。用户可能要改反应道/J^P 组/共振态——改完重跑第 3 步。
@@ -54,7 +54,7 @@ description: 'Use when performing partial wave analysis (分波分析) with the 
 ## 1.5 工具路由表（选工具先看这里）
 
 
-规则：**每件事只有一个规范入口**；"不要用"列写的就是反例，别绕路。完整真值表（含实测频次与不变式）见仓库 `docs/tool-truth-table.md`。
+规则：**每件事只有一个规范入口**；"不要用"列写的就是反例，别绕路。表里的入口就是全部；更细的实测频次/不变式属于维护者本地文档，不随包发布。
 
 | 我要做的事 | 用 | 不要用（改用） |
 |---|---|---|
@@ -66,7 +66,7 @@ description: 'Use when performing partial wave analysis (分波分析) with the 
 | 从零起草配置 | `auto_pwa_init_config` | 手写 YAML |
 | 查 PDG 有没有这个态 | `auto_pwa_lookup` | — |
 | 确认某 J^P 物理可达 | `auto_pwa_decay_check` / `auto_pwa_jpc_check` | 凭经验判断 |
-| 提交一次拟合 | `auto_pwa_run_fit` | `try_candidates`（那是多候选短拟合） |
+| 提交一次正式拟合 | `auto_pwa_run_fit` | 把 `try_candidates` 当正式拟合（它只做候选筛选；promote 后仍用 `run_fit`） |
 | 选在哪跑（CPU/GPU/集群） | `auto_pwa_run_fit` 的 `target`；不确定先 `preflight: true` | bash 里的 `nvidia-smi`/`which sbatch`（那是沙箱，不是宿主） |
 | 查拟合跑完没 | 收到通知后 `auto_pwa_fit_status` | 反复轮询 `job_output` |
 | 判断拟合好坏 | `auto_pwa_evaluate` → `auto_pwa_diagnose` | 只看 NLL |
@@ -85,7 +85,11 @@ description: 'Use when performing partial wave analysis (分波分析) with the 
 ## 2. 加共振态的标准流程（强约束链）
 
 
-0. `auto_pwa_suggest`：**先发现再验证**——把上轮评估的 pull>3σ 质量区与每个中间态的允许 J^PC 相交，直接列出质量对齐的 PDG 候选（含阈值余量）。决策输入，省去"猜名字再查"的往返。
+0. **先算 J^PC，再枚举候选（顺序不能反）**：
+   1) `auto_pwa_jpc_check` 拿到该中间态**允许的 J^PC 全集**（含 C；这是硬约束，不是建议）；
+   2) 对**每一个**允许的 J^P，用 `auto_pwa_lookup({jp:{j,p}, massRange:[阈值, 上限]})` 列出 PDG 态——**不要用 `decayTo` 当过滤器**（衰变块是多重态级、不完整，见 KB `pdg-decay-block-incomplete`）；
+   3) `auto_pwa_suggest` 只用来给这张表按 pull 峰对齐排序：**pull 上没有峰 ≠ 这个 J^P 可以跳过**；
+   4) 每次决策从这张 "J^P × PDG 候选" 表里选，并写清"选这一行的依据、其它 J^P 行为什么先不做"（阈值/角动量/P DG 质量窗口）。
 1. `auto_pwa_config_view`：读 config 的只读 JSON 视图（Particles/链/衰变步/Constraints/校验结果/PDG 交叉引用）。config.yml 是唯一源头；视图只读，要改走 `auto_pwa_edit_config`（或直接编辑 yml，见 §5.3）。
 2. `auto_pwa_jpc_check`：查目标中间态**两顶点 J^PC**——衰变顶点（R→d1+d2 允许的 J^PC 全集）∩ 产生顶点（A→R+B 的 J^P + C 守恒要求）。**只写交集里的 J^PC**；被 C 拦截的波会明确标出。**执行门与它同源**（共享 `analyzeIntermediateJPC`），看到的就是会被强制执行的。
 3. `auto_pwa_decay_check`：确认目标 J^P 物理可达（角动量+宇称守恒，maxL 截断）。**不可达的 J^P 程序会拒绝**（jp-not-allowed）。
@@ -98,13 +102,13 @@ description: 'Use when performing partial wave analysis (分波分析) with the 
 ## 2.2 删除共振态（显著性剪枝，与"加"对称）
 
 
-模型太满时必须能删；显著性检查的标准做法就是**删掉某个态再看 ΔNLL**（ΔNLL 不显著 = 该态多余）。
+模型太满时必须能删；标准做法是删掉某个态再看 **ΔNLL + ΔAIC/ΔBIC + 份额/误差 + 边界/简并**（ΔNLL 不显著只是证据之一，不是唯一判据，也不是“ΔNLL>3 就必须保留”）。
 
 - **`auto_pwa_remove_resonance`**：独立删除工具（`removals: [{name, chain?, jpGroup?, dropDefinition?}]`）。先 dry-run 校验（存在性/作用域/删除后交叉引用）→ 结构化摘除 → 全 config 写前总闸 → 原子写（自动 `.bak`）。errors 非空绝不写。
 - **语义（重要）**：删除是**按名摘除**，`[J,P]` 组**即使变空也保留**——因为组顺序决定振幅块索引，`Constraints.trans` 引用的是索引（删组会让后面全部错位）。`Resonances.<name>` 定义只在**已无任何组引用**时删除；`dropDefinition: false` 保留参数以便再挂回。只会影响指定 `chain`/`jpGroup` 的那一处（共轭链可以只删一边）。
 - **迭代内删除**：主路径直接 `auto_pwa_remove_resonance` 后 `run_fit`。
-- **并行显著性试探**：`auto_pwa_try_candidates` 也接受 `removals`（每个删除候选一个 trial），跑完用 `auto_pwa_compare` 看 ΔNLL——**删掉后 ΔNLL 显著变差 ⇒ 该态不可删；ΔNLL 变化在阈值内 ⇒ 可删**。
-- **何时删**：`auto_pwa_diagnose` 报份额 < 2σ、参数撞 `free_range` 边界、或强简并（|ρ|>0.8）时。删完必须重拟合并用 ΔNLL/份额确认。
+- **并行显著性试探**：`auto_pwa_try_candidates` 也接受 `removals`（每个删除候选一个 trial），跑完用 `auto_pwa_compare` 看 ΔNLL——显著变差 **且** BIC 变差 ⇒ 倾向保留；变化在阈值内 **且** BIC 不变差 ⇒ 倾向删；**两者冲突（如 ΔNLL>3 但 ΔBIC<0）⇒ 标 `conflict` 并记录，不要用单一阈值拍板**（见 KB `four-body-pruning-combination`）。
+- **何时删**：优先看 `auto_pwa_diagnose` 的份额 < 2σ、参数撞 `free_range` 边界、或强简并（|ρ|>0.8）；ΔNLL/BIC 只作确认。删完必须重拟合，并把全部证据写进 note/矩阵。
 
 ## 4. float（共振态参数是否自由）决策策略
 
@@ -187,10 +191,18 @@ job.sh 的三条硬契约（违反会静默出错）：
 ## 7. 注意
 
 
-- 每次只做一个决策并跑一轮拟合，用 ΔNLL 判断，不要一次性堆多个新共振态（无法归因）。
+- **搜索与归因分开，固定 base 做控制变量**：
+  - 归因/删除审计：固定 base，一次只动一个变量，用 ΔNLL/AIC/BIC；
+  - 搜索：固定 `baseIterDir`（实验基座），用 `auto_pwa_try_candidates` 并行 2–5 个候选（`_trials`），`auto_pwa_compare` 选优，只把最优者 promote 成正式 iter；
+  - 搜索 iter 必须相对它的 base 有 config diff；baseline/rollback 例外；无 diff 的 refit/audit 只写 `ATTEMPTS`/note，不算搜索轮、不计入到 6/6 的轮数；
+  - 不要一次性把多个新态**正式**加进 config；候选批次 trial 允许且优先于连续多轮 `run_fit`；
+  - 1+3/2+2 的取舍看固定 base 的组合增量，不用 1+3-only 或单次 trial 的 ΔNLL 单独否决。
 - **不要翻其他项目/旧迭代文件夹**来"学习"或"找依据"——init_config.yml 与 `auto_pwa_config_view` 就是全部依据（§0）。
 - 目标目录不确定时**只问一次**，然后按答案开跑；不要再做一轮文件夹考古才回来确认。
 - 拟合环境问题（GPU 等）按 `auto_pwa_run_fit` 的诊断处理或问用户，不要自己手动探测（§0）。
+- **`writeResult` 段错误**（日志里有 `fatal error: module map file '../include/ROOT.modulemap' not found`，栈顶是 `TFile::Close → WriteStreamerInfo`）：这是 ROOT 的 libCore 被 `.so.6.40` 符号链接加载、安装前缀算错导致 Cling 初始化崩，**不是拟合失败**。`scripts/aifit.py` 的 `preload_root_core()` 已自带自愈（真实文件名 `libCore.so` 先入进程）；看到这个症状先确认 aifit 是带该函数的版本，**别重跑拟合、别换配置**。
+- 沙箱里没有 `/dev/nvidia*`，harness 自己 spawn 的拟合只能 CPU；要 GPU 就把拟合（或整个 A/B driver）放到 `gpu_run` 里跑。
+- **NLL 是很大的正值（几万）& χ²/ndf 上千** ≠ 数值 bug，先查**空链**：某条 DecayChain 的末级 [J,P] 组一个成员都没有 → 该链 0 个分波，模型退化成剩下几条链。跑前门禁会报 `empty-chain`。修法：给每条链种一个 NR（`model: ONE`）或 PDG 态再拟合（实测同一份 config：两条空链时 NLL=+25045，补 NR 后 NLL=−247）。
 - 所有工具输出都是规范 JSON；模型负责科学判断，工具负责确定性执行。
 
 ## 延伸阅读（按需加载，别一次全读）
@@ -203,4 +215,3 @@ job.sh 的三条硬契约（违反会静默出错）：
 ## 全部工具索引（27）
 
 `auto_pwa_lookup` · `auto_pwa_decay_check` · `auto_pwa_jpc_check` · `auto_pwa_init_config` · `auto_pwa_config_view` · `auto_pwa_validate_config` · `auto_pwa_suggest` · `auto_pwa_validate_add` · `auto_pwa_trans_suggest` · `auto_pwa_edit_config` · `auto_pwa_remove_resonance` · `auto_pwa_iter_start` · `auto_pwa_note` · `auto_pwa_git_log` · `auto_pwa_history` · `auto_pwa_evaluate` · `auto_pwa_diagnose` · `auto_pwa_root_view` · `auto_pwa_wave_view` · `auto_pwa_run_fit` · `auto_pwa_fit_status` · `auto_pwa_try_candidates` · `auto_pwa_compare` · `auto_pwa_loop_next` · `auto_pwa_knowledge` · `auto_pwa_remember`
-

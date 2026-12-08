@@ -11,7 +11,7 @@ description: 'Use when running the PWA iteration loop: iteration folder layout, 
 
 
 **主路径是 goal + 一个简单轮次**（loop 状态可选，保存在 `iterations/.loop-state.json`）：
-- 每轮：AI 决策（任意 config 变更）→ `auto_pwa_run_fit`（强制 gate + 你选的 target：cpu/gpu/slurm 或 runScript）→ 等完成通知 → `evaluate` + `diagnose` → `note` → `loop_next` 只做评估/判收敛。
+- 每轮：AI 决策（**搜索轮必须有 config diff**；refit/审计/无 diff 只算 audit，不算搜索轮）→ `auto_pwa_run_fit`（强制 gate + 你选的 target：cpu/gpu/slurm 或 runScript）→ 等完成通知 → `evaluate` + `diagnose` → `note` → `loop_next` 只做评估/判收敛。
 - `auto_pwa_loop_next`：评估当前迭代（NLL/ΔNLL/max|pull|/逐分布 chi2/ndf/Hessian）→ 判收敛；收敛写 `FINAL-REPORT.md`。需要人工收尾时传 `forceConverge: true`。首次调用传 `baseIterDir` 启动。
 - **不再有 `loop_decide`**：iterate 用 `iter_start`/`edit_config`/`remove_resonance` + `run_fit`；rollback 用上一轮 config 做 `iter_start` + `note`；收尾用 `loop_next forceConverge`。
 - `loop_next` 只评估，不批准/否决 config 变更。
@@ -20,7 +20,7 @@ description: 'Use when running the PWA iteration loop: iteration folder layout, 
 
 **goal 与作业等待**：作业运行期间插件会临时 disarm goal（停自动续轮），最后一个作业结束时自动 resume；唤醒只来自作业完成通知，所以"作业在跑但没有新回合"是正常现象，不要轮询。想在等作业时继续干别的活，设 `PWA_GOAL_PARK=off`。
 
-**并行探索（提速关键）**：`auto_pwa_try_candidates` 在基座上并行提交 2–5 个候选的**短拟合**（默认 `--runs 1 --max-iter 500`，目录在 `iterations/_trials/`，不进 iter-N 序列）；全部完成后 `auto_pwa_compare` 按 ΔNLL 显著性（默认阈值 3，2 自由度）裁决，**最优者晋级**为正式迭代。探索与晋级分离，一轮时间试探多个方向。
+**并行探索（提速关键）**：`auto_pwa_try_candidates` 在基座上并行提交 2–5 个候选的**短拟合**（默认 `--runs 1 --max-iter 500`，目录在 `iterations/_trials/`，不进 iter-N 序列）；全部完成后 `auto_pwa_compare` 按 ΔNLL 显著性（默认阈值 3，2 自由度）裁决，**最优者晋级**为正式迭代。探索与晋级分离，一轮时间试探多个方向。**同一批 trial 的 `baseIterDir` 固定**（通常是最近 promote 的正式 iter，也可以是显式选定的实验基座）；不要每个候选换 base；选优后只 promote 一个，不要沿上一轮链式 greedy。
 
 **结论传递首选"同一个会话里连续上下文"，不是"写摘要给下一个会话"。** 跨会话传递（A 写 conclusion → B 读）会丢失推理细节（为什么选这个态、排除了什么），压缩即损失。
 
@@ -34,7 +34,7 @@ description: 'Use when running the PWA iteration loop: iteration folder layout, 
   4. **`auto_pwa_root_view` 直接看拟合形状**：先 `list` 发现直方图，再 `read` 取关键对象——每个共振态的波谱 `h_<chain>-<intermediate>-<resonance>`（该共振态的质量谱形状与大小）、角分布 `cosbeta_*`、`hdata`/`hfit` 逐 bin 对比。**这是"哪个共振态主导/缺失/形状异常"的第一手证据**——pull 区对应哪个波谱、哪个共振态形状被压低，直接决定下一步动什么
   5. **`auto_pwa_wave_view` 画分波组合**：选中几个波（如 pull 区的候选）→ 看它们的合成分布 vs 数据谱——"缺什么"的直接检验；`eventWeights=true` 时输出选中波对干涉分布（**大文件，非必要不用**，用完自动删）
   6. `auto_pwa_suggest` 按 pull 区列出候选；`lookup`/`decay_check`/`jpc_check` 复核
-  7. `auto_pwa_loop_next` 判收敛；未收敛 → 改 config 后 `run_fit`（或先 `try_candidates` + `compare` 探索再晋级）。`iter_start` 只用于新 baseline
+  7. `auto_pwa_loop_next` 判收敛；未收敛 → 先固定 base 的 `try_candidates` + `compare` 探索，选优 promote 后再 `run_fit`。**搜索轮必须有 config diff；无 diff 的 refit 只算 audit，不算搜索轮。** `iter_start` 只用于新 baseline
   8. **假设-预测-验证**：`auto_pwa_note` 可带 `hypothesis`（物理假设）与 `prediction`（结构化可验证预测，如 `{metric: maxPull, threshold: 3, direction: below}` 或 regionPull 指定质量窗）；下一轮 `auto_pwa_loop_next` 评估后**自动验证并返回 🔍 结果**（成立/不成立 + 实际值）——预测被证伪 = 假设错了，换方向；预测成立 = 归因正确，继续深入。
   9. 拟合完成通知后回到 1；`auto_pwa_note` 写审计记录（**includeTokens: true** 记本轮 token 消耗；结论 + hypothesis/prediction/verification + 下一步计划）
   9b. **`attempts` 必写**：本轮试过但没进模型的候选（trial 被拒、拓扑试错、跑挂/NaN、删除审计）放进
@@ -98,7 +98,7 @@ md5 只能**发现**配置变过，git 能**还原**任意一轮的原文。
 - **pull 分布（收敛主判据）**：`auto_pwa_evaluate` 对每个分布输出 `chi2_ndf`（chi2 = Σ pull²，ndf = bin 数−1）。**chi2/ndf ≈ 1 就是"pull 分布为 0 附近涨落"**（各 bin pull 是 N(0,1) 噪声）；> 2 判为仍有系统性偏差。**chi2/ndf 与 max|pull| 不是一回事**：所有 bin 系统性偏 +2σ（chi2/ndf≈4）时 max|pull| 可能仍 < 5；反之 100 个 bin 里 1 个 5.5σ 离群在统计上正常却会卡住 max|pull|。循环收敛要求两者都过：逐分布 chi2/ndf < `stopMaxChi2Ndf`（默认 2）且 max|pull| < `stopMaxPull`（默认 5）且 |ΔNLL| < 显著阈值。
 - **泊松偏差（低计数的 χ² 补充）**：`poisson_deviance_ndf` ≈ 1 理想；`poisson_deviance_top_bins` 按贡献列出最不符的 3 个 bin（center/deviance/data/model）——比 max|pull| 更能区分"局部一处不对"还是"整体形状不对"。
 - **退化解刹车**：`wave-cancellation`（波强度之和/总强度 ≥3 danger，≥1.5 warn）与 `param-exact-boundary`（参数精确贴在 free_range 端点）——两者都常伴随"更好看的 NLL"，出现即不可信，先处理再谈 ΔNLL。
-- **ΔNLL 显著性**：新共振态约 2 个自由参数——|ΔNLL| ≥ 3（≈ 2σ）才算显著改进；|ΔNLL| < 3 不显著，考虑删除或换方案；ΔNLL < 10 的旧判据仅作为"不再值得继续"的停止参考（`loop` 的 `significanceThreshold`/`stopDeltaNll` 可调）。
+- **ΔNLL 显著性**：新共振态约 2 个自由参数——|ΔNLL| ≥ 3（≈ 2σ）才算显著改进；|ΔNLL| < 3 不显著，考虑删除或换方案。**但“显著 ≠ 必须保留、不显著 ≠ 必须删除”**：删除/保留要把 ΔNLL/ΔAIC/ΔBIC/份额/边界/简并一起看，冲突时按 KB `four-body-pruning-combination` 的 `conflict` 协议记录，不要用单一阈值硬判。ΔNLL < 10 的旧判据仅作“不再值得继续”的停止参考（`loop` 的 `significanceThreshold`/`stopDeltaNll` 可调）。
 - **Hessian 正定性**：`fit.json` 里 best run 正定才有参数误差可信；不正定 → 参数不可靠（loop 会提示）。
 - **撞边界**：float 参数贴 range 端点 = 数据不支持该自由度的信号（`auto_pwa_diagnose` 直接给建议）；**精确等于端点**（`param-exact-boundary`）尤其不能当测量值，必须放宽区间/固定/删态后再谈。
 - **份额不显著**：`fitFractions` 中 fraction < 2σ（fraction/error < 2）的分波对拟合无贡献，删除后 ΔNLL 预计 < 3。
@@ -107,4 +107,3 @@ md5 只能**发现**配置变过，git 能**还原**任意一轮的原文。
 - **AIC/BIC（模型选择）**：`auto_pwa_compare` 输出 ΔAIC = 2Δk + 2ΔNLL、ΔBIC = Δk·ln(N) + 2ΔNLL（ΔNLL<0 为改进）。即使 ΔNLL 显著，若 ΔBIC > 0 = 复杂度惩罚超过改进，谨慎采纳。
 - 组内成员过多（>6）→ 过拟合风险，优先替换而非追加（validate 会给 crowded-group warning）。
 - 迭代记录写进 `note.md` 和 `SUMMARY.jsonl`，供下一轮参考。
-

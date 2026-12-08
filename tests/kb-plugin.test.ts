@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -29,6 +29,20 @@ when:
   codes: [nll-sentinel]
 ---
 先查阈值，再查 nan。`
+
+/**
+ * 这些用例只验证 `<analysis>/kb` 与个人库的叠加，需要**关掉随包默认层**
+ * （`data/kb`），否则目录/计数里会混进 17 张随包卡。随包层本身由
+ * kb-review-rules.test.ts 覆盖。
+ */
+const savedBundled = process.env.PWA_KB_BUNDLED
+beforeAll(() => {
+  process.env.PWA_KB_BUNDLED = 'off'
+})
+afterAll(() => {
+  if (savedBundled === undefined) delete process.env.PWA_KB_BUNDLED
+  else process.env.PWA_KB_BUNDLED = savedBundled
+})
 
 describe('auto_pwa_knowledge（插件接线）', () => {
   let cwd: ReturnType<typeof vi.spyOn> | undefined

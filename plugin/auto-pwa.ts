@@ -24,6 +24,7 @@ import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFil
 import { createHash } from 'node:crypto'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { defaultDb, dbIntegrity, pdgProvider } from '../src/db.js'
 import { conventionFor } from '../src/lineshape.js'
 import { dbWithLocal } from '../src/local-states.js'
@@ -976,6 +977,49 @@ export function __resetActiveAnalysisRoot(): void {
   fallbackAnalysisRoot = undefined
 }
 
+function strictAblationAt(startPath?: string): { kb: boolean; memory: boolean } | undefined {
+  if (startPath === undefined) return undefined
+  let root: string
+  try {
+    root = analysisRootOf(startPath)
+  } catch {
+    return undefined
+  }
+  // 中性隐藏文件名：不要叫 kb-control.json / 不要出现 ablation 字样 ——
+  // A/B 消融里 agent 会读分析目录，任何"你被关掉了什么"的标记都是泄露。
+  const file = [join(root, '.pwa-mode.json'), join(root, 'kb-control.json')].find((f) => existsSync(f))
+  if (file === undefined) return undefined
+  try {
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as {
+      kb?: unknown
+      memory?: unknown
+      off?: unknown
+    }
+    const on = (value: unknown): boolean => {
+      if (value === false) return false
+      if (value !== null && typeof value === 'object') {
+        const obj = value as Record<string, unknown>
+        if (obj.enabled === false || obj.tool === false || obj.prompt === false) return false
+      }
+      return true
+    }
+    const off = Array.isArray(raw.off) ? raw.off.map(String) : []
+    return {
+      kb: off.includes('kb') ? false : on(raw.kb),
+      memory: off.includes('memory') ? false : on(raw.memory),
+    }
+  } catch {
+    return undefined
+  }
+}
+
+function assertStrictAblation(startPath: string | undefined, layer: 'kb' | 'memory', tool: string): void {
+  const control = strictAblationAt(startPath)
+  if (control !== undefined && !control[layer]) {
+    throw new Error(`该分析未启用 ${tool}（${layer}）——用其它方式记录/查询，不要重试`)
+  }
+}
+
 /**
  * 解析要总结的分析目录：优先插件见过的；其次工作目录（= 在分析目录里启动的会话，
  * resume 后无需任何工具调用就有状态）。两者都不像分析目录时返回 undefined。
@@ -1047,9 +1091,25 @@ function kbArmFromEnv(env: NodeJS.ProcessEnv = process.env): KbArm {
   return value === 'catalog' || value === 'pointer' ? value : 'off'
 }
 
-/** 经验库目录：个人/组级 + 本分析级（后者覆盖前者）。 */
+/**
+ * 随包发布的默认知识包（`data/kb`）。源码树（`plugin/*.ts` → 包根）与构建
+ * 产物（`lib/plugin/*.js` → 包根上一级）的深度不同，两处都探一遍。
+ */
+function bundledKbDir(): string | undefined {
+  // PWA_KB_BUNDLED=off：不加载随包默认层（只用自己的个人/分析知识库）。
+  if (/^(off|0|false|no)$/i.test((process.env.PWA_KB_BUNDLED ?? '').trim())) return undefined
+  const here = dirname(fileURLToPath(import.meta.url))
+  return [
+    resolve(here, '..', 'data', 'kb'),
+    resolve(here, '..', '..', 'data', 'kb'),
+  ].find((dir) => existsSync(join(dir, 'cards')))
+}
+
+/** 经验库目录：[随包默认, 个人/组级, 本分析级]（后者覆盖前者）。 */
 function kbRoots(analysisRoot: string | undefined): string[] {
   const roots: string[] = []
+  const bundled = bundledKbDir()
+  if (bundled !== undefined) roots.push(bundled)
   const personal = process.env.PWA_KB_DIR ?? join(homedir(), '.config', 'auto-pwa', 'kb')
   if (existsSync(personal)) roots.push(personal)
   if (analysisRoot !== undefined) {
@@ -1113,7 +1173,7 @@ function buildFitKbReview(iterDir: string, intent: string): FitKbReview | undefi
   const entries = loadKbFor(root)
   if (entries.length === 0) return undefined
   const facts = kbFactsFromFit(latestFitPathInRoot(root), undefined)
-  const candidates = selectReviewCandidates(entries, facts, intent, 3)
+  const candidates = selectReviewCandidates(entries, facts, intent, 3, loadWatchRules())
   return candidates.length === 0 ? undefined : { root, candidates }
 }
 
@@ -1263,6 +1323,16 @@ function armWatch(sessionId: string, pending: LastWatch, analysisRoot: string): 
  * 消费一条待注入的 watch 提示。
  * **按 agent/session 隔离**：别的 session 的命中不会注入到这里（2026-11-23 实测踩过跨会话串台）。
  */
+/** 卡片正文的第一条可执行要点（去掉 markdown 符号，截断到 ~120 字）。 */
+function kbGist(entry: KbEntry): string {
+  for (const raw of entry.body.split(/\r?\n/)) {
+    const line = raw.replace(/^\s*[-*]\s*/, '').replace(/\*\*/g, '').trim()
+    if (line === '' || line.startsWith('#') || line.startsWith('```')) continue
+    return line.length > 120 ? `${line.slice(0, 120)}…` : line
+  }
+  return ''
+}
+
 function consumeWatch(
   analysisRoot: string,
   entries: readonly KbEntry[],
@@ -1279,15 +1349,31 @@ function consumeWatch(
   if (shown !== undefined && Date.now() - shown < 5 * 60_000) return undefined
   watchShownAt.set(key, Date.now())
   const testOnly = pending.hit.testOnly === true
+  // 记录注入文本的长度：A/B 对比"KB 提醒的上下文成本"要用（见 docs/kb-invocation-experiment.md）
+  const entryForLen = entries.find((e) => e.id === pending.hit.cardId)
+  const gistForLen = entryForLen === undefined ? '' : kbGist(entryForLen)
+  const injectedChars = entryForLen === undefined
+    ? pending.hit.cardId.length + 60
+    : 60 + pending.hit.keyword.length + (entryForLen.title?.length ?? 0) + gistForLen.length + 90
   logWatchEvent(analysisRoot, {
     event: 'watch-shown',
     agentId,
     cardId: pending.hit.cardId,
     keyword: pending.hit.keyword,
     excerpt: pending.hit.excerpt,
+    injectedChars,
     ...(testOnly ? { testOnly: true } : {}),
   })
-  return `${testOnly ? '[TEST-ONLY] ' : ''}经验（建议核对）: 你刚才提到“${pending.hit.keyword}”；可对照 kb:${pending.hit.cardId}`
+  // 只给卡片 id 不够：A/B 实测（2026-11-27 P3s）里 agent 看到
+  // “可对照 kb:antibaryon-parity” 就直接放行，从没去读卡，于是把
+  // N(1650) 抄进了 0.5⁻ 组（正是卡片点名的陷阱）；而单独测试的任务恰好
+  // 逼它读了卡、就照做了。所以提醒要**自带一句可执行的要点** + 明确要求读全文。
+  const entry = entries.find((e) => e.id === pending.hit.cardId)
+  const gist = entry === undefined ? '' : kbGist(entry)
+  const head = `${testOnly ? '[TEST-ONLY] ' : ''}经验（建议核对）: 你刚才提到“${pending.hit.keyword}”`
+  const tail = entry === undefined ? `；可对照 kb:${pending.hit.cardId}`
+    : `；卡片「${entry.title}」${gist === '' ? '' : `：${gist}`}。动手前先 auto_pwa_knowledge({id:"${entry.id}"}) 读全文（kb:${entry.id}）。`
+  return head + tail
 }
 
 /**
@@ -1404,7 +1490,31 @@ function stateDigestText(agentId?: string): string {
   }
 }
 
+/**
+ * `PWA_TOOLS_OFF`：逗号分隔的工具名，**不注册**（模型既看不到也调不到）。
+ *
+ * 为什么需要：A/B 消融里 B 臂不该知道 KB/memory 这套东西存在。只在调用时抛错
+ * （assertStrictAblation）不够——工具名仍出现在工具表里，agent 会看到并尝试。
+ * 现在 B 的 DSH_HOME 里设 `PWA_TOOLS_OFF=auto_pwa_knowledge,auto_pwa_remember,...`
+ * 后，这些工具直接不出现。
+ */
+const TOOLS_OFF = new Set(
+  (process.env.PWA_TOOLS_OFF ?? '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter((x) => x !== ''),
+)
+
+function registerToolSafe(ctx: Context, def: { name?: unknown }): void {
+  const name = typeof def.name === 'string' ? def.name : ''
+  if (name !== '' && TOOLS_OFF.has(name)) return
+  ctx.tools.register(def as never)
+}
+
 export function apply(ctx: Context) {
+  // A/B 控制臂：PWA_4BODY=off 关闭 4 体技能与自动尝试矩阵工具
+  // PWA_4BODY=off：不注册 auto_pwa_chain_matrix（4 体知识已移入 KB 卡片，不再有独立 skill）
+  const pwa4bodyOff = /^(off|0|false|no)$/i.test((process.env.PWA_4BODY ?? '').trim())
   // 自注册 skill（npm bundle 安装后零手动配置）：把包内 SKILL.md 作为
   // runtime skill 注册进当前 context 的 skills 层（project > runtime > user，
   // 会遮蔽 ~/.dsh/skills 的同名副本并随插件版本更新）。尽力而为——skills
@@ -1591,7 +1701,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_lookup
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_lookup',
     description: '查 PDG/本地登记表：名称/J^P/质量/宽度/候选；返回出处与建议线形。',
     parameters: {
@@ -1761,7 +1871,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_decay_check
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_decay_check',
     description: '运动学可达性：A→R+B 允许的 J^P（maxL 截断）与阈值下候选。',
     parameters: {
@@ -1865,7 +1975,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_jpc_check（两顶点 J^PC 检查）
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_jpc_check',
     description: '两顶点 J^PC 检查：逐中间态给出可达 J^PC 与 PDG 候选。',
     parameters: {
@@ -2010,16 +2120,24 @@ export function apply(ctx: Context) {
                 : ''
             lines.push(
               `  衰变: ${st.daughters.join(' + ')}${flag}${st.ls ? ` ls=${JSON.stringify(st.ls)}` : ''} -> J^PC: ${st.jpc?.join(' ') ?? '?'}`,
-              // **C 判据要说清用了哪条规则**：可区分对只相乘，只有全同/正反粒子对才带 (-1)^(L+S)。
-              // 实测事故：模型把 (-1)^L 套到 ρπ（可区分对）上，得出"P=-C 故 1+3 禁戒"的错误结论。
+              // **C 判据要说清用了哪条规则**：可区分对只相乘，只有全同/正反粒子对才带 (-1)^L（玻色）/ (-1)^(L+S)（费米）。
+              // 实测事故：模型把 (-1)^L 套到 ρπ（可区分对）上，得出"P=-C 故 1+3 禁戒"的错误结论；
+              // 另有 etap/pi0 两个自共轭但非正反粒子的对被误标成"正反粒子"。
               (() => {
                 const [a, b] = st.daughters
-                const same = a === b
-                const pair = st.identical === true || same ? '全同粒子' : (st.cDefined === true ? '正反粒子' : '可区分（或含无 C 末态）')
-                const rule =
-                  pair.startsWith('可区分')
-                    ? 'C = C1 × C2（**不乘** (-1)^L；若任一末态无 C 则 C 不适用）'
-                    : 'C = (-1)^{L+S}（仅对全同/正反粒子对）'
+                const kind = (st as { kind?: string }).kind
+                const pair = kind !== undefined && kind.startsWith('identical')
+                  ? '全同粒子'
+                  : kind === 'pair-anti'
+                    ? '正反粒子'
+                    : st.cDefined === true
+                      ? '可区分（各自有 C）'
+                      : '可区分（或含无 C 末态）'
+                const rule = pair === '全同粒子'
+                  ? 'C = +1（该种本身是 C 本征态时）；(-1)^{L+S} 只是选择规则，不是 C'
+                  : pair === '正反粒子'
+                    ? 'C = (-1)^L（玻色子）/ (-1)^{L+S}（费米子）'
+                    : 'C = C1 × C2（**不乘** (-1)^L；若任一末态无 C 则 C 不适用）'
                 return `    ↳ 末态对: ${a} / ${b} → ${pair}；C 判据: ${rule}`
               })(),
             )
@@ -2202,7 +2320,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_init_config（从 0 创建 config：结构化提案 → 渲染 → 门禁 → 人工复核）
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_init_config',
     description:
       '从 0 起草 init_config.yml（4/5 体先枚举全部一级拓扑；未写划分建议在 topology.excluded 说明）',
@@ -2505,7 +2623,7 @@ export function apply(ctx: Context) {
   }))
 
 
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_config_view',
     description: 'config.yml 只读视图：粒子/链/共振态/约束/校验/阈值余量。',
     parameters: {
@@ -2778,7 +2896,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_validate_config（秒级校验：写-验回路，不碰 GPU）
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_validate_config',
     description: '跑前门禁：结构/两顶点 J^PC/阈值/PDG 逐项回报；deep=true 走 ctpwa。',
     parameters: {
@@ -2947,7 +3065,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_suggest（决策层：pull 驱动的候选发现）
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_suggest',
     description: '按 pull>3σ 质量区 × 可达 J^PC 给出 PDG 候选（含阈值余量）。',
     parameters: {
@@ -3036,7 +3154,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_validate_add
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_validate_add',
     description: '加态只读门禁：PDG 依据/JPC/阈值/顶点/重复/free；首轮默认固定，tune 给范围。',
     parameters: {
@@ -3152,7 +3270,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_trans_suggest
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_trans_suggest',
     description: '按同位旋 CG 给 trans 耦合比值，并检查 C 宇称（通用，需给 I/I3）',
     parameters: {
@@ -3295,7 +3413,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_edit_config
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_edit_config',
     description: '写态/挂链：物理校验→写前总闸→原子写(+.bak)→本地 git 提交。',
     parameters: {
@@ -3395,7 +3513,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_remove_resonance
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_remove_resonance',
     description: '摘除共振态（显著性剪枝）；[J,P] 组保留以维持 trans 索引。',
     parameters: {
@@ -3508,7 +3626,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_iter_start
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_iter_start',
     description: '[仅新 baseline] 建 iterations/iter-N/（复制基座 config + job.sh、软链 fit.py）。',
     parameters: {
@@ -3578,7 +3696,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_note
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_note',
     description: '写迭代日记（SUMMARY/HTML）并 git 提交；includeTokens 记 token 成本。',
     parameters: {
@@ -3588,6 +3706,15 @@ export function apply(ctx: Context) {
       nll: { type: 'number', description: '最佳 NLL' },
       deltaNll: { type: 'number', description: '相对上一轮 NLL 变化（改进为负）' },
       hessianPositive: { type: 'boolean', description: '最佳 run 的 Hessian 是否正定' },
+      decision: {
+        type: 'string',
+        enum: ['kept', 'rejected'] as const,
+        description: '本轮 promote 的审计裁决：rejected = 删除审计否决了本轮 promote，应回退（配合 rollbackTo）',
+      },
+      rollbackTo: {
+        type: 'integer',
+        description: 'decision=rejected 时的回退目标轮号（如 2 = iter-002）；digest 会据此把 base 指向回退目标',
+      },
       changes: { type: 'array', items: { type: 'string' }, description: 'config 变更列表（来自 auto_pwa_edit_config.changed）' },
       warnings: { type: 'array', items: { type: 'string' }, description: '验证警告' },
       floatDecision: { type: 'string', description: '参数 float 决策' },
@@ -3674,6 +3801,8 @@ export function apply(ctx: Context) {
       nll?: number
       deltaNll?: number
       hessianPositive?: boolean
+      decision?: 'kept' | 'rejected'
+      rollbackTo?: number
       changes?: string[]
       warnings?: string[]
       floatDecision?: string
@@ -3707,6 +3836,7 @@ export function apply(ctx: Context) {
       }[]
     }, exec) {
       const root = iterationsRootOf(args.iterDir)
+      assertStrictAblation(root, 'memory', 'auto_pwa_note')
       const m = /iter-(\d+)/.exec(args.iterDir)
       if (!m) return { ok: false, iter: -1, summaryPath: '', records: 0, error: `iterDir 不含 iter-N: ${args.iterDir}` }
       const log = new IterationLog({ rootDir: root })
@@ -3726,6 +3856,8 @@ export function apply(ctx: Context) {
         nll: args.nll,
         deltaNll: args.deltaNll,
         hessianPositive: args.hessianPositive,
+        ...(args.decision !== undefined ? { decision: args.decision } : {}),
+        ...(args.rollbackTo !== undefined ? { rollbackTo: args.rollbackTo } : {}),
         changes: args.changes,
         ...(noteWarnings.length > 0 ? { warnings: noteWarnings } : {}),
         ...(canonDelta.length > 0 ? { changesDelta: canonDelta } : {}),
@@ -3951,6 +4083,7 @@ export function apply(ctx: Context) {
         return { ok: false, action: args.action, analysisDir: '', initialized: false, error: '需要 anyPath（分析目录内的任意路径）' }
       }
       const analysisDir = analysisRootOf(anchor)
+      assertStrictAblation(anchor, 'memory', 'auto_pwa_git_log')
       const base = { action: args.action, analysisDir }
       if (gitDisabled()) return { ok: false, ...base, initialized: false, error: 'PWA_GIT=off：本地 git 记录已关闭' }
       if (!gitAvailable()) return { ok: false, ...base, initialized: false, error: 'git 不可用（PATH 里找不到 git）' }
@@ -4047,14 +4180,14 @@ export function apply(ctx: Context) {
       }
     },
   })
-  const _g_auto_pwa_git_log = ctx.tools.register(_t_auto_pwa_git_log)
+  const _g_auto_pwa_git_log = registerToolSafe(ctx, _t_auto_pwa_git_log)
   // blind 臂：没有记忆系统 → 连检索工具也不注册
   if (memoryArmFromEnv() === 'blind') (_g_auto_pwa_git_log as unknown as (()=>void)|undefined)?.()
 
   // ---------------------------------------------------------------------
   // auto_pwa_knowledge
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_knowledge',
     description: '查组内经验库（playbook/card）：按 id、症状码、阶段或关键词；建议不覆盖门禁。',
     parameters: {
@@ -4134,6 +4267,7 @@ export function apply(ctx: Context) {
     ) {
       const agentId = exec?.agent?.id ?? exec?.agent?.sessionId
       const root = args.analysisRoot ?? resolveDigestRoot(agentId)
+      assertStrictAblation(root, 'kb', 'auto_pwa_knowledge')
       const entries = loadKbFor(root)
       const roots = kbRoots(root)
       const version = kbVersion(entries)
@@ -4202,7 +4336,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_remember
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_remember',
     description: '把本分析的一条经验写成 analysis-scope 卡（draft）+ watch 规则；只在本分析生效，不自动升组。',
     parameters: {
@@ -4254,6 +4388,7 @@ export function apply(ctx: Context) {
       iter?: number
     }) {
       const root = args.analysisRoot
+      assertStrictAblation(root, 'kb', 'auto_pwa_remember')
       const title = args.title.trim()
       const body = args.body.trim()
       const evidence = args.evidence.trim()
@@ -4577,6 +4712,7 @@ export function apply(ctx: Context) {
     },
     async execute(args: { iterationsRoot: string; needle?: string; iter?: number; kind?: string; status?: string; limit?: number; asOf?: number }) {
       noteAnalysisRoot(args.iterationsRoot)
+      assertStrictAblation(args.iterationsRoot, 'memory', 'auto_pwa_history')
       const log = new IterationLog({ rootDir: args.iterationsRoot })
       const all = log.readAll()
       // **as-of 快照**：只保留 iter-N 及其之前的记录，折叠/否决/NLL 最低等全部基于该前缀。
@@ -4721,14 +4857,14 @@ export function apply(ctx: Context) {
       }
     },
   })
-  const _g_auto_pwa_history = ctx.tools.register(_t_auto_pwa_history)
+  const _g_auto_pwa_history = registerToolSafe(ctx, _t_auto_pwa_history)
   // blind 臂：没有记忆系统 → 连检索工具也不注册
   if (memoryArmFromEnv() === 'blind') (_g_auto_pwa_history as unknown as (()=>void)|undefined)?.()
 
   // ---------------------------------------------------------------------
   // auto_pwa_evaluate
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_evaluate',
     description: '把 weight_best.root 数值化：chi2/ndf、max|pull|、份额、勒让德矩。',
     parameters: {
@@ -5000,7 +5136,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_diagnose（决策层：fit.json 诊断假设）
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_diagnose',
     description: '把 fit.json 转成可行动假设（退化解/撞边界/份额<2σ/简并/Hessian）。',
     parameters: {
@@ -5069,7 +5205,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_root_view（决策层·视力：直接读 weight_best.root 直方图）
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_root_view',
     description: '读 weight_best.root 直方图：list 列全部、read 取逐 bin。',
     parameters: {
@@ -5178,7 +5314,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   // auto_pwa_wave_view（决策层·干涉视力：任意分波组合的分布）
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_wave_view',
     description: '任意分波组合的拟合分布（与全波同归一化），可直接比数据。',
     parameters: {
@@ -5324,7 +5460,7 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
   // ---------------------------------------------------------------------
   // auto_pwa_run_fit（Consumer：经 ctx.pwaFit -> ctx.jobs 提交）
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_run_fit',
     description: '[主路径] 提交拟合：审查 config.yml → 按 target（cpu/gpu/slurm）或 runScript 执行；完成自动唤醒。',
     parameters: {
@@ -5689,7 +5825,7 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
   // ---------------------------------------------------------------------
   // auto_pwa_fit_status
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_fit_status',
     description: '查后台任务：running/done/failed + 队列状态 + 日志尾 + results 摘要（传 iterDir 可跨重启恢复）。',
     parameters: {
@@ -5979,7 +6115,7 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
     return (env.PWA_SLURM_BATCH ?? 'auto').toLowerCase().trim() === 'off' ? 'off' : 'one'
   }
 
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_try_candidates',
     description: '并行短拟合 2–5 个候选（各建 _trials；默认从基座 fit.json warm start）。',
     parameters: {
@@ -6278,7 +6414,7 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
   // ---------------------------------------------------------------------
   // auto_pwa_compare（第二批：候选显著性比较）
   // ---------------------------------------------------------------------
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_compare',
     description: 'ΔNLL 显著性 + AIC/BIC 惩罚 → 晋级裁决。',
     parameters: {
@@ -6520,7 +6656,7 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
     return { reportPath }
   }
 
-  ctx.tools.register(defineTool({
+  registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_loop_next',
     description: '循环状态机：评估→判收敛（收敛写 FINAL-REPORT）→进入 propose。',
     parameters: {
@@ -6616,6 +6752,7 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
     async execute(args: { iterationsRoot?: string; baseIterDir?: string; objective?: Partial<LoopObjective>; forceConverge?: boolean; reason?: string }) {
       if (args.iterationsRoot !== undefined) noteAnalysisRoot(args.iterationsRoot)
       else if (args.baseIterDir !== undefined) noteAnalysisRoot(args.baseIterDir)
+      assertStrictAblation(args.iterationsRoot ?? args.baseIterDir, 'memory', 'auto_pwa_loop_next')
       try {
         let state: LoopState | undefined
         if (args.iterationsRoot !== undefined) state = loadLoopState(args.iterationsRoot)
@@ -6719,7 +6856,8 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
 
 
   // auto_pwa_chain_matrix（尝试矩阵；advisory，不做门禁）
-  ctx.tools.register(defineTool({
+  // PWA_4BODY=off：不注册该工具（A/B 控制臂不记录尝试矩阵）
+  if (!pwa4bodyOff) registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_chain_matrix',
     description:
       '4 体尝试矩阵：拓扑/[J,P]/候选/删除显著性的记录与自检（advisory）。',

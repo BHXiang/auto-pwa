@@ -1,0 +1,149 @@
+{
+  "rules": [
+    {
+      "cardId": "antibaryon-parity",
+      "keywords": [
+        "反重子",
+        "反粒子",
+        "anti-baryon",
+        "lambdabar",
+        "pbar",
+        "nbar",
+        "p 反号",
+        "宇称反号",
+        "pdgid 负",
+        "pdgid 为负",
+        "重子数"
+      ]
+    },
+    {
+      "cardId": "decay-mode-over-composition",
+      "keywords": [
+        "baryonium",
+        "组份不对",
+        "组份上",
+        "复合态",
+        "夸克组份",
+        "qq̄",
+        "qqbar",
+        "qq 不可能",
+        "不可能由",
+        "不能由",
+        "没有确立的态",
+        "没有确立",
+        "没有 pdg 候选",
+        "无 pdg 候选",
+        "pdg 里没有",
+        "pdg 没有",
+        "plambdabar",
+        "pλbar",
+        "pλ̄",
+        "k* 不能",
+        "介子不能",
+        "不是 pλbar"
+      ]
+    },
+    {
+      "cardId": "psi2s-radiative-chic1",
+      "keywords": [
+        "辐射",
+        "辐射衰变",
+        "radiative",
+        "光子",
+        "psi2s",
+        "ψ(2S)",
+        "chic1",
+        "χc1",
+        "chi_c1",
+        "冗余分波",
+        "分波冗余",
+        "多极",
+        "multipole",
+        "ls 白名单",
+        "l=0",
+        "l=2"
+      ]
+    },
+    {
+      "cardId": "four-body-topology",
+      "keywords": [
+        "四体",
+        "4体",
+        "2+2",
+        "1+3",
+        "第一级拓扑",
+        "拓扑划分",
+        "衰变链组合",
+        "四个 1+3"
+      ]
+    },
+    {
+      "cardId": "lambda-neutral-charge",
+      "keywords": [
+        "电荷守恒",
+        "charge conservation",
+        "反重子电荷",
+        "uds",
+        "λ̄",
+        "lambda bar",
+        "lambdabar0"
+      ]
+    },
+    {
+      "cardId": "pdg-decay-block-incomplete",
+      "keywords": [
+        "no-listed-mode",
+        "decayTo",
+        "衰变块",
+        "衰变模式",
+        "decay mode",
+        "decay block",
+        "2045",
+        "K_4(2045)",
+        "K4(2045)"
+      ]
+    },
+    {
+      "cardId": "two-body-spectrum-coverage",
+      "keywords": [
+        "二体质量谱",
+        "二体谱",
+        "mass spectrum",
+        "M([",
+        "plot coverage",
+        "质量谱",
+        "missing plot"
+      ]
+    },
+    {
+      "cardId": "four-body-attempt-matrix",
+      "keywords": [
+        "尝试矩阵",
+        "chain_matrix",
+        "ATTEMPT-MATRIX",
+        "候选矩阵"
+      ]
+    },
+    {
+      "cardId": "four-body-pruning-combination",
+      "keywords": [
+        "剪枝",
+        "删除审计",
+        "组合增量",
+        "2+2-only",
+        "1+3-only"
+      ]
+    },
+    {
+      "cardId": "mass-spectrum-plots",
+      "keywords": [
+        "M2(",
+        "平方质量",
+        "mass squared",
+        "质量谱区间",
+        "plot range",
+        "M2"
+      ]
+    }
+  ]
+}

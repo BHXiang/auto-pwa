@@ -5,7 +5,7 @@
  * 每一步只用**当前这一轮**的事实去匹配经验库——这正是 harness 每轮做的事。
  * 输出用于核对：触发点是否命中、健康点是否安静（不误报）。
  *
- * 用法：npx tsx scripts/kb-wake-sequence.ts [--kb docs/kb-sample]
+ * 用法：npx tsx scripts/kb-wake-sequence.ts [--kb data/kb]
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -63,7 +63,7 @@ function factsFor(state: State): KbFacts {
   return facts
 }
 
-const kbRoot = arg('kb') ?? 'docs/kb-sample'
+const kbRoot = arg('kb') ?? 'data/kb'
 const { entries, warnings } = loadKb(kbRoot)
 for (const warning of warnings) console.error(`warning: ${warning}`)
 

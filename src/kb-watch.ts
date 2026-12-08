@@ -13,8 +13,9 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 
 export interface WatchRule {
   /** 要提醒的卡片 id（必须存在于 KB，否则注入端会丢弃）。 */
@@ -36,6 +37,10 @@ export const DEFAULT_WATCH_RULES: WatchRule[] = [
   { cardId: 'hessian-decision', keywords: ['hessian 非正定', '误差不可信', '正定性'] },
   { cardId: 'wide-mass-scan', keywords: ['一个一个试', '逐个试', '同 j^p', 'further state', '不知道是哪个态'] },
   { cardId: 'sentinel-1e30', keywords: ['1e30', '1e+30', 'nll 异常'] },
+  {
+    cardId: 'lambda-neutral-charge',
+    keywords: ['电荷守恒', 'charge conservation', '反重子电荷', 'uds', 'λ̄', 'lambda bar'],
+  },
   {
     cardId: 'antibaryon-parity',
     keywords: [
@@ -130,14 +135,30 @@ function personalRulesPath(): string {
   return join(dir, 'watch-rules.json')
 }
 
+/** 随包发布的默认规则文件（`data/kb/watch-rules.json`），最低优先层。 */
+function bundledRulesPath(): string | undefined {
+  if (/^(off|0|false|no)$/i.test((process.env.PWA_KB_BUNDLED ?? '').trim())) return undefined
+  const here = dirname(fileURLToPath(import.meta.url))
+  return [
+    join(here, '..', 'data', 'kb', 'watch-rules.json'),
+    join(here, '..', '..', 'data', 'kb', 'watch-rules.json'),
+  ].find((path) => existsSync(path))
+}
+
 /**
- * 规则按 [default, personal, analysis] 合并，后者覆盖同 cardId；**每次
+ * 规则按 [default, bundled, personal, analysis] 合并，后者覆盖同 cardId；**每次
  * assistant/message 调用都重新读盘**，所以改 `watch-rules.json` 不需要重启。
  *
  * `<analysis>/watch-rules.test.json` 仍只用于实验，必须显式 `"testOnly": true`。
  */
 export function loadWatchRules(root?: string): WatchRule[] {
   let merged: WatchRule[] = [...DEFAULT_WATCH_RULES]
+  const bundled = bundledRulesPath()
+  if (bundled !== undefined) {
+    const byCard = new Map(merged.map((rule) => [rule.cardId, rule]))
+    for (const rule of readProdRules(bundled)) byCard.set(rule.cardId, rule)
+    merged = [...byCard.values()]
+  }
   const personal = personalRulesPath()
   if (existsSync(personal)) {
     const byCard = new Map(merged.map((rule) => [rule.cardId, rule]))

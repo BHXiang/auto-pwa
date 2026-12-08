@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseDocument } from 'yaml'
-import { matchWatchRules } from './kb-watch.js'
+import { matchWatchRules, type WatchRule } from './kb-watch.js'
 
 export type KbKind = 'playbook' | 'card'
 export type KbScope = 'general' | 'group' | 'analysis'
@@ -310,6 +310,7 @@ export function selectReviewCandidates(
   facts: KbFacts,
   intent: string,
   limit = 3,
+  rules?: readonly WatchRule[],
 ): KbEntry[] {
   const picked: KbEntry[] = []
   const seen = new Set<string>()
@@ -320,7 +321,7 @@ export function selectReviewCandidates(
   }
   for (const entry of matchKb(entries, facts, limit)) add(entry)
   if (intent.trim() !== '') {
-    const hit = matchWatchRules(intent)
+    const hit = matchWatchRules(intent, rules)
     if (hit !== undefined) add(entries.find((entry) => entry.id === hit.cardId))
   }
   return picked

@@ -1,7 +1,7 @@
 # auto-pwa
 
 面向 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）的 **AI 驱动分波分析（PWA）插件**：把
-ctpwa 拟合包成 25 个 `auto_pwa_*` 工具，覆盖从起草 config 到迭代收敛的全过程。
+ctpwa 拟合包成 27 个 `auto_pwa_*` 工具，覆盖从起草 config 到迭代收敛的全过程。
 
 模型不需要记住 J^PC 规则——规则在代码里算：
 
@@ -13,6 +13,10 @@ ctpwa 拟合包成 25 个 `auto_pwa_*` 工具，覆盖从起草 config 到迭代
 - **评估**：`auto_pwa_evaluate` / `auto_pwa_diagnose` 把 `weight_best.root` 变成 pull 分布、分波份额，以及
   撞边界 / 简并 / Hessian 判据上的可行动假设。
 - **迭代**：`auto_pwa_iter_start` / `auto_pwa_loop_next` / `auto_pwa_note` 维护每轮目录、迭代日记与本地 git 记录。
+- **经验库**：`auto_pwa_knowledge` / `auto_pwa_remember` 读写组内知识包；`run_fit` 提交前按当前状态
+  （phase / 症状码 / 候选数）召回相关卡片，模型 reasoning 命中关键词时也会提示。随包提供 `data/kb`
+  （多体拓扑、门禁判据、剪枝组合等 14 张卡）；个人卡放 `~/.config/auto-pwa/kb/`、分析级卡放
+  `<分析目录>/kb/`，同 id 后者覆盖前者。
 
 **架构**：`src/` 是不依赖 DSH 的纯物理核心（可独立单测）；`plugin/` 是薄 DSH 集成。
 操作手册以 skill 形式随插件自动注册（`auto-pwa-analysis`、`auto-pwa-jpc`、`auto-pwa-pdg`、`auto-pwa-iter`）。
@@ -52,7 +56,7 @@ dsh plugin --profile web add link:"$PWD"
 ```
 
 安装或升级插件后要**完全重启 harness**，并在**新会话**里确认工具已加载（问"列出你可用的 `auto_pwa_*` 工具"，
-应有 25 个）。运行中的旧会话不会自动获得新工具。
+应有 27 个）。运行中的旧会话不会自动获得新工具。
 
 ## 配置
 

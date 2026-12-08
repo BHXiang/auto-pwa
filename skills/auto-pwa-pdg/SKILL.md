@@ -42,7 +42,7 @@ PDG 有一批态**只出现在 Particle Listings、不进 Summary Table**（页�
 
 ## 实验基座 ≠ 模型基线
 
-- `以 iter-N 为基座` 是**实验基座**，不是模型基线；
+- `以 iter-N 为基座` 是**实验基座**，不是模型基线；`auto_pwa_try_candidates` 的 `baseIterDir` 也是实验基座。模型基线是最近一次 **promote 的正式 iter**，两者不要混用；候选 trial 只在实验基座上比较，promote 后才改变模型基线。
 - 模型基线只认 `回退到 iter-N` / `基线仍为 iter-N` / `最终模型定为 iter-N`；
 - 回答"截至某轮基线是哪轮"用 `auto_pwa_history` 的 `asOf`（按前缀折叠）。
 
