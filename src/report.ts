@@ -9,6 +9,7 @@
  *
  * Pure functions; no I/O.
  */
+import type { ScriptPin, ScriptRole } from './script-library.js'
 
 export interface IterationRecord {
   /** Iteration number, e.g. 1. */
@@ -92,12 +93,16 @@ export interface IterationRecord {
     resonancesInclude?: { path: string; resolved?: string; md5?: string }
     fitScript?: string
     fitScriptMd5?: string
+    /** Script-library pin for this round (fit/plot snapshot id, source, md5). */
+    scripts?: Partial<Record<ScriptRole, ScriptPin>>
     scriptArgs?: string[]
     init?: { source?: string; seed?: number; from?: string; note?: string }
     /** B2 本地 git 绑定：commit 可复原该轮 config（md5 互验）。 */
     git?: { repo: string; commit?: string; dirty?: boolean; untracked?: number }
     /** 本次拟合的 config 是否真的能从 HEAD 复原（假可复现检测）。 */
     gitVerified?: boolean
+    /** fit.py 快照是否也能从 HEAD 复原。 */
+    gitVerifiedScript?: boolean
     resonances?: { name: string; model: string; parameters: number[]; free?: number[] }[]
     stats?: Record<string, unknown>
   }
@@ -325,6 +330,27 @@ export function renderReport(record: IterationRecord): string {
     }
     if (p.fitScript !== undefined) {
       parts.push(`<dt>fit.py</dt><dd><code>${escapeHtml(p.fitScript)}</code>${p.fitScriptMd5 !== undefined ? ` md5 <code>${escapeHtml(p.fitScriptMd5)}</code>` : ''}</dd>`)
+    }
+    if (p.scripts?.fit !== undefined) {
+      const s = p.scripts.fit
+      const origin =
+        s.inheritedFrom !== undefined
+          ? `继承自 ${s.inheritedFrom}`
+          : s.libraryPath !== undefined
+            ? `库 ${s.libraryPath}`
+            : s.sourcePath !== undefined
+              ? s.sourcePath
+              : '—'
+      const template = s.template?.version !== undefined ? ` / 模板 ${s.template.version}` : ''
+      const verified =
+        p.gitVerifiedScript === true
+          ? '（md5 与 HEAD 一致）'
+          : p.gitVerifiedScript === false
+            ? ' <span class="badge bad">HEAD 中无脚本快照</span>'
+            : ''
+      parts.push(
+        `<dt>fit 脚本来源</dt><dd><code>${escapeHtml(s.id)}</code> [${escapeHtml(s.source)}] ${escapeHtml(origin)}${escapeHtml(template)}${verified}</dd>`,
+      )
     }
     if (p.scriptArgs !== undefined) parts.push(`<dt>运行设置</dt><dd><code>${escapeHtml(p.scriptArgs.join(' '))}</code></dd>`)
     if (p.init !== undefined) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mkdtempSync, writeFileSync, existsSync, rmSync, readFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, existsSync, lstatSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { IterationLog, startIteration, absolutizeDataPaths } from '../src/iteration-log.js'
@@ -162,7 +162,7 @@ Data:
 })
 
 describe('startIteration', () => {
-  it('creates iter dir with copied config and symlinked scripts', () => {
+  it('creates iter dir with copied config and snapshotted scripts', () => {
     const root = tempIterations()
     const base = join(root, 'solve2')
     const { mkdirSync } = require('node:fs') as typeof import('node:fs')
@@ -180,6 +180,10 @@ describe('startIteration', () => {
     expect(existsSync(join(r.iterDir, 'config.yml'))).toBe(true)
     expect(readFileSync(join(r.iterDir, 'config.yml'), 'utf8')).toBe('base config')
     expect(existsSync(join(r.iterDir, 'fit.py'))).toBe(true)
+    // Snapshot (real file), not a symlink: it must be trackable by the
+    // analysis git and stay portable when the analysis directory moves.
+    expect(lstatSync(join(r.iterDir, 'fit.py')).isSymbolicLink()).toBe(false)
+    expect(readFileSync(join(r.iterDir, 'fit.py'), 'utf8')).toBe('print(1)')
     // S2：不再生成 note.md 骨架（实测无任何读取者；本轮结论走 SUMMARY.jsonl）
     expect(existsSync(join(r.iterDir, 'note.md'))).toBe(false)
     // second call -> iter-001

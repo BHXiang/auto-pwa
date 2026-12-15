@@ -19,11 +19,14 @@
  *                       Default: empty — nothing is injected and the child
  *                       inherits the ambient environment (conda supplies
  *                       its own loader paths when the env is active).
- *   PWA_FIT_SCRIPT      default fit.py source for auto_pwa_run_fit/iter_start.
- *                       Default: the bundled scripts/aifit.py (AI-first
- *                       driver writing results/fit.json + weight_best.root).
- *   PWA_PLOT_SCRIPT     default plot.py source (no bundled plot script; set
- *                       this to your solver's plot.py when plots are needed).
+ *   PWA_FIT_SCRIPT      machine-level fit script fallback for iter_start.
+ *                       Only used when the caller passed no explicit script
+ *                       and there is no baseline iteration to inherit from;
+ *                       normal analyses use <analysis>/scripts/fit/aifit.py
+ *                       (seeded from the bundled AI-first driver).
+ *   PWA_PLOT_SCRIPT     machine-level plot.py fallback under the same rules
+ *                       (no bundled plot template; put plot/plot.py in the
+ *                       analysis script library instead).
  *   PWA_EVAL_OUT_DIR    directory for auto_pwa_evaluate output packages.
  *                       Default: empty — evaluated under
  *                       `<cwd>/_auto-pwa-eval`.
@@ -54,8 +57,9 @@ export interface AutoPwaEnv {
 
 /**
  * Portable defaults (no machine-specific paths). `fitScript` points at the
- * plugin's own AI-first fit driver; an empty value means "inherit/unset"
- * for ldLibraryPath/plotScript/evaluateOutDir.
+ * plugin's own AI-first fit driver (the template seeded into each analysis);
+ * an empty value means "inherit/unset" for ldLibraryPath/plotScript/
+ * evaluateOutDir.
  */
 import { existsSync } from 'node:fs'
 

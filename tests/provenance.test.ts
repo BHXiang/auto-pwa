@@ -6,6 +6,7 @@ import { parseConfig } from '../src/config-edit.js'
 import { resetGitProbe } from '../src/git-log.js'
 import { gateConfig } from '../src/config-gate.js'
 import { defaultDb } from '../src/db.js'
+import { scriptFileMd5, type ScriptPin } from '../src/script-library.js'
 import {
   buildProvenance,
   writeProvenance,
@@ -50,7 +51,13 @@ function withTmp(fn: (dir: string) => void) {
   }
 }
 
-function build(iterDir: string, text = CONFIG, scriptArgs?: string[]) {
+function build(
+  iterDir: string,
+  text = CONFIG,
+  scriptArgs?: string[],
+  fitScript?: string,
+  scripts?: { fit?: ScriptPin; plot?: ScriptPin },
+) {
   const cfg = parseConfig(text)
   const gate = gateConfig(cfg, text, defaultDb)
   return buildProvenance({
@@ -61,6 +68,8 @@ function build(iterDir: string, text = CONFIG, scriptArgs?: string[]) {
     config: cfg,
     gate,
     ...(scriptArgs !== undefined ? { scriptArgs } : {}),
+    ...(fitScript !== undefined ? { fitScript } : {}),
+    ...(scripts !== undefined ? { scripts } : {}),
   })
 }
 
@@ -139,6 +148,36 @@ describe('provenance record (B1)', () => {
   it('reports no drift when there is no record at all', () => {
     withTmp((dir) => {
       expect(checkProvenanceDrift(dir, CONFIG).drift).toEqual([])
+    })
+  })
+
+  it('flags fit.py content drift even when its path is unchanged', () => {
+    withTmp((dir) => {
+      const script = join(dir, 'fit.py')
+      writeFileSync(script, 'print(1)\n')
+      writeProvenance(dir, build(dir, CONFIG, undefined, script))
+      expect(checkProvenanceDrift(dir, CONFIG, undefined, script, scriptFileMd5(script)).drift).toEqual([])
+
+      writeFileSync(script, 'print(2)\n')
+      const codes = checkProvenanceDrift(dir, CONFIG, undefined, script, scriptFileMd5(script)).drift.map((d) => d.code)
+      expect(codes).toContain('fit-script-content-changed')
+    })
+  })
+
+  it('carries script-library pins into the record and the diary summary', () => {
+    withTmp((dir) => {
+      const pin: ScriptPin = {
+        role: 'fit',
+        id: 'fit/aifit',
+        md5: 'a'.repeat(32),
+        source: 'library',
+        libraryPath: 'scripts/fit/aifit.py',
+        mode: 'snapshot',
+        recordedAt: '2026-01-01T00:00:00.000Z',
+      }
+      const p = build(dir, CONFIG, undefined, undefined, { fit: pin })
+      expect(p.scripts?.fit?.id).toBe('fit/aifit')
+      expect(provenanceSummary(p).scripts?.fit?.md5).toBe(pin.md5)
     })
   })
 

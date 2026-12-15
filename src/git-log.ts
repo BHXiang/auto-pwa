@@ -460,7 +460,9 @@ export function commitPaths(analysisDir: string, paths: string[], message: strin
     if (rel === '' || rel.startsWith('..')) continue
     try {
       const st = lstatSync(abs)
-      if (st.isSymbolicLink() || st.isDirectory()) continue // 链接（fit.py/plot.py）与目录不入库
+      // fit.py/plot.py 现在是普通文件（脚本快照），会正常入库；这里只跳过
+      // 链接与目录——目录必须由调用方展开成文件清单，链接内容无法由 commit 复原。
+      if (st.isSymbolicLink() || st.isDirectory()) continue
     } catch {
       continue // 不存在
     }

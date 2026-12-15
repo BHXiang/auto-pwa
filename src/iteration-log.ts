@@ -13,12 +13,13 @@
  *     iter-000/ ...        per-iteration fit dirs (config.yml, results/, ...)
  *       report.html        user-facing detail page (rendered)
  */
-import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { parseConfig, dumpConfig } from './config-edit.js'
 import { isMap, isScalar, isSeq, parseDocument } from 'yaml'
 import { canonicalDelta } from './memory-fold.js'
 import { renderIndex, renderReport, type IterationRecord } from './report.js'
+import { materializeScripts, resolveIterationScripts } from './script-library.js'
 
 export interface IterationLogOptions {
   /** Directory holding SUMMARY.jsonl + index.html (the `iterations/` dir). */
@@ -162,15 +163,22 @@ export class IterationLog {
 /**
  * Create the next iteration directory:
  *   iterations/iter-N/  config.yml (copied from base), fit.py/plot.py
- *   (symlinked from a solver dir). No note.md skeleton (S2: it had no reader).
+ *   (snapshotted from the analysis script library or the baseline iteration).
+ * No note.md skeleton (S2: it had no reader).
  * Returns the new iterDir and the records to date.
  */
 export function startIteration(options: {
   iterationsRoot: string
   baseConfigPath: string
+  /** Explicit fit script (library id or path); omit to inherit the baseline. */
   fitScriptPath?: string
+  /** Explicit plot script (library id or path); omit to inherit the baseline. */
   plotScriptPath?: string
-}): { iterDir: string; iter: number; changed: string[]; warnings: string[] } {
+  /** Machine-level fallback (`PWA_FIT_SCRIPT`), only when nothing to inherit. */
+  envFitScript?: string
+  /** Machine-level fallback (`PWA_PLOT_SCRIPT`), only when nothing to inherit. */
+  envPlotScript?: string
+}): { iterDir: string; iter: number; changed: string[]; warnings: string[]; scriptFiles: string[] } {
   const log = new IterationLog({ rootDir: options.iterationsRoot })
   const iter = log.nextIter()
   const iterDir = join(options.iterationsRoot, `iter-${String(iter).padStart(3, '0')}`)
@@ -214,30 +222,28 @@ export function startIteration(options: {
     }
   }
 
-  // Canonical names inside the iteration dir (fit.py/plot.py): the fit runner
-  // invokes `python fit.py`, so the source file's basename (e.g. aifit.py)
-  // must not leak into the link name.
-  for (const [script, field, linkName] of [
-    [options.fitScriptPath, 'fitScriptPath', 'fit.py'],
-    [options.plotScriptPath, 'plotScriptPath', 'plot.py'],
-  ] as const) {
-    if (!script) continue
-    if (!existsSync(script)) {
-      throw new Error(`${field} not found: ${script}`)
-    }
-    const link = join(iterDir, linkName)
-    try {
-      symlinkSync(script, link)
-      changed.push(`${linkName} -> ${script}`)
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
-    }
-  }
+  // Script snapshots: the library is the editable source, each iteration keeps
+  // its own copy (fit.py / plot.py), so old rounds never change under a later
+  // edit or a plugin upgrade. The fit runner invokes `python fit.py`, so the
+  // source basename (e.g. aifit.py) must not leak into the iteration filename.
+  const scripts = resolveIterationScripts({
+    iterationsRoot: options.iterationsRoot,
+    baseConfigPath: options.baseConfigPath,
+    ...(options.fitScriptPath !== undefined ? { fitScriptPath: options.fitScriptPath } : {}),
+    ...(options.plotScriptPath !== undefined ? { plotScriptPath: options.plotScriptPath } : {}),
+    ...(options.envFitScript !== undefined ? { envFitScript: options.envFitScript } : {}),
+    ...(options.envPlotScript !== undefined ? { envPlotScript: options.envPlotScript } : {}),
+  })
+  warnings.push(...scripts.warnings)
+  changed.push(...scripts.messages)
+  const materialized = materializeScripts(iterDir, scripts)
+  changed.push(...materialized.changed)
+  const scriptFiles = [...scripts.seededFiles, ...materialized.files]
 
   // S2：不再写 `note.md` 骨架。实测它**没有任何读取者**（只写、进 git、永不消费），
   // 每轮却多一个文件进历史；本轮结论走 `SUMMARY.jsonl`（+ 结构化字段）与 git commit。
   // 已有目录里的旧 note.md 保持原样（历史不改写）。
-  return { iterDir, iter, changed, warnings }
+  return { iterDir, iter, changed, warnings, scriptFiles }
 }
 
 /** Discover existing iteration dirs under an iterations root. */
@@ -267,7 +273,7 @@ export function listTrials(iterationsRoot: string): string[] {
 
 /**
  * Create one trial dir for a candidate experiment: copies the base config
- * (with Data paths absolutized), symlinks the fit script as fit.py.
+ * (with Data paths absolutized) and snapshots the baseline script as fit.py.
  * Trial dirs are NOT part of the iter-N sequence.
  */
 export function createTrialDir(options: {
@@ -275,7 +281,9 @@ export function createTrialDir(options: {
   baseConfigPath: string
   label: string
   fitScriptPath?: string
-}): { trialDir: string; changed: string[]; warnings: string[] } {
+  envFitScript?: string
+  envPlotScript?: string
+}): { trialDir: string; changed: string[]; warnings: string[]; scriptFiles: string[] } {
   const root = trialsRootOf(options.iterationsRoot)
   mkdirSync(root, { recursive: true })
   const trialDir = join(root, `trial-${options.label.replace(/[^a-zA-Z0-9._-]/g, '_')}`)
@@ -295,18 +303,18 @@ export function createTrialDir(options: {
         `（${pathStat.rewritten} 个相对路径已绝对化）— 相对路径可能仍指向错误位置`,
     )
   }
-  if (options.fitScriptPath !== undefined) {
-    if (!existsSync(options.fitScriptPath)) {
-      throw new Error(`fitScriptPath not found: ${options.fitScriptPath}`)
-    }
-    try {
-      symlinkSync(options.fitScriptPath, join(trialDir, 'fit.py'))
-      changed.push(`fit.py -> ${options.fitScriptPath}`)
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
-    }
-  }
-  return { trialDir, changed, warnings }
+  const scripts = resolveIterationScripts({
+    iterationsRoot: options.iterationsRoot,
+    baseConfigPath: options.baseConfigPath,
+    ...(options.fitScriptPath !== undefined ? { fitScriptPath: options.fitScriptPath } : {}),
+    ...(options.envFitScript !== undefined ? { envFitScript: options.envFitScript } : {}),
+    ...(options.envPlotScript !== undefined ? { envPlotScript: options.envPlotScript } : {}),
+  })
+  warnings.push(...scripts.warnings)
+  changed.push(...scripts.messages)
+  const materialized = materializeScripts(trialDir, scripts)
+  changed.push(...materialized.changed)
+  return { trialDir, changed, warnings, scriptFiles: [...scripts.seededFiles, ...materialized.files] }
 }
 
 /** Infer the iterations root from an iterDir (parent dir). */

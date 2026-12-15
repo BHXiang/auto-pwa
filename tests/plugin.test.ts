@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync as readFileSyncSync, rmSync, existsSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync as readFileSyncSync, rmSync, existsSync, lstatSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -2217,6 +2218,45 @@ Resonances:
       expect(out.converged).toBe(true)
       expect(out.reportPath).toContain('FINAL-REPORT.md')
       expect(readFileSyncSync(join(iterationsRoot, 'FINAL-REPORT.md'), 'utf8')).toContain('manual stop for test')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('iter_start 快照 fit.py 并从插件模板 seed 分析脚本库', async () => {
+    const h = harnessCtx()
+    const dir = mkdtempSync(join(tmpdir(), 'dsh-pwa-iter-scripts-'))
+    try {
+      const iterationsRoot = join(dir, 'iterations')
+      const iter0 = join(iterationsRoot, 'iter-000')
+      mkdirSync(iter0, { recursive: true })
+      writeFileSync(join(iter0, 'config.yml'), LOOP_CONFIG)
+      const out = (await run(
+        h,
+        'auto_pwa_iter_start',
+        { iterationsRoot, baseConfigPath: join(iter0, 'config.yml') },
+        { agent: { id: 'sess-1' } },
+      )) as { iter: number; iterDir: string; changed: string[] }
+      expect(out.iter).toBe(1)
+      const fitPath = join(out.iterDir, 'fit.py')
+      expect(existsSync(fitPath)).toBe(true)
+      expect(lstatSync(fitPath).isSymbolicLink()).toBe(false)
+      expect(existsSync(join(dir, 'scripts', 'fit', 'aifit.py'))).toBe(true)
+      const pins = JSON.parse(readFileSyncSync(join(out.iterDir, 'scripts.json'), 'utf8')) as {
+        scripts: { fit?: { id: string; source: string; mode: string; md5: string } }
+      }
+      expect(pins.scripts.fit?.id).toBe('fit/aifit')
+      expect(pins.scripts.fit?.source).toBe('library')
+      expect(pins.scripts.fit?.mode).toBe('snapshot')
+      expect(out.changed.some((c) => c.includes('fit.py <- fit/aifit'))).toBe(true)
+      const tracked = execFileSync(
+        'git',
+        ['--git-dir', join(dir, '.pwa-git'), '--work-tree', dir, 'ls-files'],
+        { encoding: 'utf8' },
+      )
+      expect(tracked).toContain('iterations/iter-001/fit.py')
+      expect(tracked).toContain('iterations/iter-001/scripts.json')
+      expect(tracked).toContain('scripts/fit/aifit.py')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

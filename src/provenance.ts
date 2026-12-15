@@ -22,6 +22,7 @@ import type { PwaConfig } from './types.js'
 import { md5, type GateResult, type GateStats } from './config-gate.js'
 import { dbIntegrity, defaultDb, pdgProvider } from './db.js'
 import { auditLocalStates, type LocalStateAudit } from './local-states.js'
+import type { ScriptPin, ScriptRole } from './script-library.js'
 import pdgManifestJson from '../data/pdg.manifest.json' with { type: 'json' }
 import { engineFingerprint } from './git-log.js'
 import type { GitProvenance } from './git-log.js'
@@ -94,6 +95,8 @@ export interface Provenance {
   resonancesInclude?: ProvenanceInclude
   fitScript?: string
   fitScriptMd5?: string
+  /** Script-library pin for this round (fit/plot snapshot id, source, md5). */
+  scripts?: Partial<Record<ScriptRole, ScriptPin>>
   /** SLURM 提交脚本（job.sh）：同一 config 在不同资源/环境下 NLL 也可能不同。 */
   jobScript?: string
   jobScriptMd5?: string
@@ -110,6 +113,8 @@ export interface Provenance {
   /** 本次拟合的 config 是否真的能在 HEAD 里复原（md5 比对 blob）。
    * false = 假可复现（配置从未提交，或提交后又改过）；undefined = 无 git 记录。 */
   gitVerified?: boolean
+  /** 本轮 fit.py 快照是否也能从 HEAD 复原（与 scripts.json 的 md5 互验）。 */
+  gitVerifiedScript?: boolean
   groups: { chain: string; intermediate: string; jp: string; names: string[] }[]
   resonances: ProvenanceResonance[]
   data: Record<string, unknown>
@@ -146,6 +151,8 @@ export interface BuildProvenanceOptions {
   config: PwaConfig
   gate: GateResult
   fitScript?: string
+  /** Script-library pin for this round (fit/plot snapshot id, source, md5). */
+  scripts?: Partial<Record<ScriptRole, ScriptPin>>
   /** SLURM submission script (job.sh), recorded for reproducibility. */
   jobScript?: string
   /** Resolved execution target (cpu/gpu/slurm/script). */
@@ -161,6 +168,8 @@ export interface BuildProvenanceOptions {
   git?: GitProvenance
   /** Whether `git show HEAD:<config>` reproduces configMd5 (blob comparison). */
   gitVerified?: boolean
+  /** Whether the fit.py snapshot in HEAD matches its pin (script git binding). */
+  gitVerifiedScript?: boolean
   now?: Date
 }
 
@@ -245,6 +254,7 @@ export function buildProvenance(options: BuildProvenanceOptions): Provenance {
     ...(include !== undefined ? { resonancesInclude: include } : {}),
     ...(options.fitScript !== undefined ? { fitScript: options.fitScript } : {}),
     ...(fitScriptMd5 !== undefined ? { fitScriptMd5 } : {}),
+    ...(options.scripts !== undefined ? { scripts: options.scripts } : {}),
     ...(options.jobScript !== undefined ? { jobScript: options.jobScript } : {}),
     ...(jobScriptMd5 !== undefined ? { jobScriptMd5 } : {}),
     ...(options.target !== undefined ? { target: options.target } : {}),
@@ -254,6 +264,7 @@ export function buildProvenance(options: BuildProvenanceOptions): Provenance {
     init: options.init ?? { source: 'unknown' },
     ...(options.git !== undefined ? { git: options.git } : {}),
     ...(options.gitVerified !== undefined ? { gitVerified: options.gitVerified } : {}),
+    ...(options.gitVerifiedScript !== undefined ? { gitVerifiedScript: options.gitVerifiedScript } : {}),
     groups,
     resonances,
     data,
@@ -331,6 +342,8 @@ export function provenanceSummary(p: Provenance): {
   resonancesInclude?: { path: string; resolved?: string; md5?: string }
   fitScript?: string
   fitScriptMd5?: string
+  /** Script-library pin for this round (fit/plot snapshot id, source, md5). */
+  scripts?: Partial<Record<ScriptRole, ScriptPin>>
   /** SLURM 提交脚本（job.sh）：同一 config 在不同资源/环境下 NLL 也可能不同。 */
   jobScript?: string
   jobScriptMd5?: string
@@ -340,6 +353,8 @@ export function provenanceSummary(p: Provenance): {
   /** AI 自己写的启动脚本（runScript）：target=script 时的完整命令来源。 */
   runScript?: string
   runScriptMd5?: string
+  /** 本轮 fit.py 快照是否也能从 HEAD 复原（与 scripts.json 的 md5 互验）。 */
+  gitVerifiedScript?: boolean
   scriptArgs?: string[]
   init?: { source?: string; seed?: number; from?: string; note?: string }
   git?: GitProvenance
@@ -353,6 +368,7 @@ export function provenanceSummary(p: Provenance): {
     ...(p.resonancesInclude !== undefined ? { resonancesInclude: p.resonancesInclude } : {}),
     ...(p.fitScript !== undefined ? { fitScript: p.fitScript } : {}),
     ...(p.fitScriptMd5 !== undefined ? { fitScriptMd5: p.fitScriptMd5 } : {}),
+    ...(p.scripts !== undefined ? { scripts: p.scripts } : {}),
     ...(p.jobScript !== undefined ? { jobScript: p.jobScript } : {}),
     ...(p.jobScriptMd5 !== undefined ? { jobScriptMd5: p.jobScriptMd5 } : {}),
     ...(p.target !== undefined ? { target: p.target } : {}),
@@ -362,6 +378,7 @@ export function provenanceSummary(p: Provenance): {
     ...(p.init !== undefined ? { init: p.init } : {}),
     ...(p.git !== undefined ? { git: p.git } : {}),
     ...(p.gitVerified !== undefined ? { gitVerified: p.gitVerified } : {}),
+    ...(p.gitVerifiedScript !== undefined ? { gitVerifiedScript: p.gitVerifiedScript } : {}),
     resonances: p.resonances.map((r) => ({
       name: r.name,
       model: r.model,
@@ -389,6 +406,7 @@ export function checkProvenanceDrift(
   configText: string,
   scriptArgs?: string[],
   fitScript?: string,
+  fitScriptMd5?: string,
 ): { previous?: Provenance; drift: ProvenanceDrift[] } {
   const previous = readProvenance(iterDir)
   if (previous === undefined) return { drift: [] }
@@ -419,6 +437,19 @@ export function checkProvenanceDrift(
       code: 'fit-script-changed',
       severity: 'warning',
       message: `fit.py 与上次记录不同（${previous.fitScript} -> ${fitScript}）——确认这是有意的`,
+    })
+  }
+  if (
+    previous.fitScriptMd5 !== undefined &&
+    fitScriptMd5 !== undefined &&
+    previous.fitScriptMd5 !== fitScriptMd5
+  ) {
+    drift.push({
+      code: 'fit-script-content-changed',
+      severity: 'warning',
+      message:
+        `fit.py 内容与上次记录不同（md5 ${previous.fitScriptMd5} -> ${fitScriptMd5}）——` +
+        `脚本本身变了，旧 NLL 与新结果不可直接比较（需要重拟合基线）`,
     })
   }
   // 引擎变了 = 跨引擎 NLL 不可比（§4.2a 实测：同 config 差 60.3）。两边都拿不到

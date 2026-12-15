@@ -9,7 +9,8 @@ ctpwa 拟合包成 27 个 `auto_pwa_*` 工具，覆盖从起草 config 到迭代
   与全同粒子的 C 规则）、运动学阈值、全同选择定则、float 策略；`auto_pwa_validate_add` / `auto_pwa_edit_config`
   在写文件之前就把错误挡住。
 - **拟合**：`auto_pwa_run_fit` 提交 ctpwa 拟合（本地 CPU/GPU、SLURM 或自定义脚本），后台运行、完成即唤醒；
-  自带 `scripts/aifit.py` 驱动，产出结构化 `results/fit.json` + `weight_best.root`。
+  自带 `scripts/aifit.py` 模板（首次迭代 seed 到 `<分析目录>/scripts/fit/aifit.py` 可微调，每轮 `fit.py` 是快照），
+  产出结构化 `results/fit.json` + `weight_best.root`。
 - **评估**：`auto_pwa_evaluate` / `auto_pwa_diagnose` 把 `weight_best.root` 变成 pull 分布、分波份额，以及
   撞边界 / 简并 / Hessian 判据上的可行动假设。
 - **迭代**：`auto_pwa_iter_start` / `auto_pwa_loop_next` / `auto_pwa_note` 维护每轮目录、迭代日记与本地 git 记录。
@@ -60,7 +61,7 @@ dsh plugin --profile web add link:"$PWD"
 
 ## 配置
 
-开箱即用：拟合用插件自带的 `scripts/aifit.py`，Python 走 PATH。ctpwa 装在别处时：
+开箱即用：拟合脚本由插件自带的 `scripts/aifit.py` 模板 seed 到分析目录，Python 走 PATH。ctpwa 装在别处时：
 
 ```sh
 export PWA_CTPWA_PYTHON=/path/to/ctpwa/env/bin/python

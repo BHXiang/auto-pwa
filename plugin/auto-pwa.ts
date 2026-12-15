@@ -70,6 +70,7 @@ import { diagnoseFit } from '../src/diagnose.js'
 import { freeParamCount, compareModels, simplerFavoured } from '../src/model-selection.js'
 import { resolveEnv, bundledAifitPath } from '../src/config.js'
 import { IterationLog, startIteration, iterationsRootOf, listIterations, createTrialDir } from '../src/iteration-log.js'
+import { readScriptPins, scriptFileMd5 } from '../src/script-library.js'
 import {
   loadLoopState,
   saveLoopState,
@@ -486,6 +487,11 @@ interface DeepValidateResult {
     keys: string[]
     noOp: boolean
   }
+  /** Which script performed --validate-only (the iteration snapshot or the bundled driver). */
+  validatorScript?: string
+  validatorSource?: 'selected' | 'bundled'
+  /** Set when the selected script lacked a working --validate-only and we fell back. */
+  validatorFallback?: string
   error?: string
 }
 
@@ -504,14 +510,22 @@ function ctpwaStderrLines(stderr: string | undefined): string[] {
 }
 
 /**
- * Authoritative config check via the bundled aifit.py `--validate-only`
- * (no GPU): resolves `Resonances: <file>` includes, validates model names and
- * parameter arity with the engine's own parser. Writes its JSON to a temp file
- * (never to the iteration's results/fit.json).
+ * Authoritative config check via aifit's `--validate-only` (no GPU): resolves
+ * `Resonances: <file>` includes, validates model names and parameter arity
+ * with the engine's own parser. Writes its JSON to a temp file (never to the
+ * iteration's results/fit.json). `runValidatePath` below prefers the round's
+ * fit snapshot and falls back to the bundled aifit explicitly.
  */
-function runValidatePath(configPath: string): DeepValidateResult {
-  const script = bundledAifitPath()
-  if (!existsSync(script)) return { ran: false, ok: false, error: `aifit.py 不存在: ${script}` }
+interface ValidateAttempt {
+  result: DeepValidateResult
+  /** A well-formed JSON result was produced (a real config error still counts). */
+  produced: boolean
+}
+
+function runValidateOnce(configPath: string, script: string): ValidateAttempt {
+  if (!existsSync(script)) {
+    return { result: { ran: false, ok: false, error: `校验脚本不存在: ${script}` }, produced: false }
+  }
   const tmp = join(tmpdir(), `pwa-validate-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.json`)
   try {
     const py = defaultFitRunnerConfig().python
@@ -522,13 +536,19 @@ function runValidatePath(configPath: string): DeepValidateResult {
       env: { ...process.env },
     })
     if (r.error !== undefined || r.status === null) {
-      return { ran: false, ok: false, error: `无法启动 ctpwa 校验进程: ${r.error?.message ?? `信号 ${r.signal ?? '?'}`}` }
+      return {
+        result: { ran: false, ok: false, error: `无法启动 ctpwa 校验进程: ${r.error?.message ?? `信号 ${r.signal ?? '?'}`}` },
+        produced: false,
+      }
     }
     if (!existsSync(tmp)) {
       const tail = (r.stderr ?? '').trim().split('\n').slice(-4).join(' | ')
-      return { ran: false, ok: false, error: `校验未产出 JSON（exit ${r.status}）${tail !== '' ? `: ${tail}` : ''}` }
+      return {
+        result: { ran: false, ok: false, error: `校验未产出 JSON（exit ${r.status}）${tail !== '' ? `: ${tail}` : ''}` },
+        produced: false,
+      }
     }
-    const parsed = JSON.parse(readFileSync(tmp, 'utf8')) as {
+    let parsed: {
       status?: string
       error?: { code?: string; message?: string } | null
       config?: {
@@ -540,6 +560,14 @@ function runValidatePath(configPath: string): DeepValidateResult {
         resonanceNames?: string[]
       }
     }
+    try {
+      parsed = JSON.parse(readFileSync(tmp, 'utf8')) as typeof parsed
+    } catch (e) {
+      return {
+        result: { ran: false, ok: false, error: `校验输出不是合法 JSON: ${(e as Error).message}` },
+        produced: false,
+      }
+    }
     const cfg = parsed.config
     // DecayInfo.isValid() only says "the particles parsed": a config whose
     // production step is in the wrong compact shape (or whose [J,P] groups are
@@ -548,26 +576,29 @@ function runValidatePath(configPath: string): DeepValidateResult {
     const zeroAmplitudes = cfg?.valid === true && cfg?.nAmplitudes === 0
     const ok = parsed.status === 'ok' && cfg?.valid === true && !zeroAmplitudes
     return {
-      ran: true,
-      ok,
-      status: zeroAmplitudes ? 'no-amplitudes' : parsed.status,
-      ...(cfg?.paramNames !== undefined ? { paramNames: cfg.paramNames } : {}),
-      ...(cfg?.amplitudeNames !== undefined ? { amplitudeNames: cfg.amplitudeNames } : {}),
-      ...(cfg?.nAmplitudes !== undefined ? { nAmplitudes: cfg.nAmplitudes } : {}),
-      ...(cfg?.nFreeParams !== undefined ? { nFreeParams: cfg.nFreeParams } : {}),
-      ...(ctpwaStderrLines(r.stderr).length > 0 ? { stderr: ctpwaStderrLines(r.stderr) } : {}),
-      ...(zeroAmplitudes
-        ? {
-            message:
-              'ctpwa 解析成功但振幅数为 0：产生步必须是模式列表（Jpsi: [[d1, d2]]），' +
-              '且至少有一个 [J,P] 组挂上能产生振幅的共振态；空组本身不是错误，整体振幅为 0 才是。',
-          }
-        : parsed.error?.message !== undefined
-          ? { message: parsed.error.message }
-          : {}),
+      result: {
+        ran: true,
+        ok,
+        status: zeroAmplitudes ? 'no-amplitudes' : parsed.status,
+        ...(cfg?.paramNames !== undefined ? { paramNames: cfg.paramNames } : {}),
+        ...(cfg?.amplitudeNames !== undefined ? { amplitudeNames: cfg.amplitudeNames } : {}),
+        ...(cfg?.nAmplitudes !== undefined ? { nAmplitudes: cfg.nAmplitudes } : {}),
+        ...(cfg?.nFreeParams !== undefined ? { nFreeParams: cfg.nFreeParams } : {}),
+        ...(ctpwaStderrLines(r.stderr).length > 0 ? { stderr: ctpwaStderrLines(r.stderr) } : {}),
+        ...(zeroAmplitudes
+          ? {
+              message:
+                'ctpwa 解析成功但振幅数为 0：产生步必须是模式列表（Jpsi: [[d1, d2]]），' +
+                '且至少有一个 [J,P] 组挂上能产生振幅的共振态；空组本身不是错误，整体振幅为 0 才是。',
+            }
+          : parsed.error?.message !== undefined
+            ? { message: parsed.error.message }
+            : {}),
+      },
+      produced: true,
     }
   } catch (e) {
-    return { ran: false, ok: false, error: (e as Error).message }
+    return { result: { ran: false, ok: false, error: (e as Error).message }, produced: false }
   } finally {
     try {
       rmSync(tmp, { force: true })
@@ -575,6 +606,46 @@ function runValidatePath(configPath: string): DeepValidateResult {
       // best-effort temp cleanup
     }
   }
+}
+
+function sameFileContent(a: string, b: string): boolean {
+  try {
+    return readFileSync(a).equals(readFileSync(b))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Authoritative config check. Prefer the iteration's fit snapshot (same script
+ * semantics as the fit), but only when it actually implements --validate-only;
+ * otherwise fall back to the bundled aifit and report that explicitly.
+ */
+function runValidatePath(configPath: string, preferredScript?: string): DeepValidateResult {
+  const bundled = bundledAifitPath()
+  const preferred =
+    preferredScript !== undefined &&
+    existsSync(preferredScript) &&
+    resolve(preferredScript) !== resolve(bundled) &&
+    !sameFileContent(preferredScript, bundled)
+      ? preferredScript
+      : undefined
+  if (preferred !== undefined) {
+    const attempt = runValidateOnce(configPath, preferred)
+    if (attempt.produced) {
+      return { ...attempt.result, validatorScript: preferred, validatorSource: 'selected' }
+    }
+    const fallback = runValidateOnce(configPath, bundled)
+    return {
+      ...fallback.result,
+      validatorScript: bundled,
+      validatorSource: 'bundled',
+      validatorFallback:
+        `所选脚本 ${preferred} 的 --validate-only 不可用（${attempt.result.error ?? '未产出 JSON'}），已回退插件自带 aifit.py`,
+    }
+  }
+  const attempt = runValidateOnce(configPath, bundled)
+  return { ...attempt.result, validatorScript: bundled, validatorSource: 'bundled' }
 }
 
 /** Warnings derived from ctpwa stderr + the nFreeParams constraints probe. */
@@ -601,8 +672,8 @@ function deepConstraintWarnings(deep: DeepValidateResult): { code: string; messa
  * never a hard error. Values/names are ctpwa's job; this is the "nFreeParams
  * fallback" for semantics.
  */
-function deepValidateConfig(configPath: string): DeepValidateResult {
-  const main = runValidatePath(configPath)
+function deepValidateConfig(configPath: string, scriptPath?: string): DeepValidateResult {
+  const main = runValidatePath(configPath, scriptPath)
   if (!main.ran || !main.ok || main.nFreeParams === undefined) return main
   try {
     const text = readFileSync(configPath, 'utf8')
@@ -619,7 +690,7 @@ function deepValidateConfig(configPath: string): DeepValidateResult {
     const tmpYml = join(tmpdir(), `pwa-constraints-baseline-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.yml`)
     try {
       writeFileSync(tmpYml, dumpConfig(clone))
-      const base = runValidatePath(tmpYml)
+      const base = runValidatePath(tmpYml, scriptPath)
       if (!base.ran || base.nFreeParams === undefined) return main
       return {
         ...main,
@@ -722,6 +793,14 @@ function requireDeep(): boolean {
   return v === '1' || v?.toLowerCase() === 'true'
 }
 
+/** Machine-level script default, only when the env var was explicitly set. */
+function envScriptDefault(name: 'PWA_FIT_SCRIPT' | 'PWA_PLOT_SCRIPT'): string | undefined {
+  const raw = process.env[name]
+  if (raw === undefined || raw.trim() === '') return undefined
+  const env = resolveEnv()
+  return name === 'PWA_FIT_SCRIPT' ? env.fitScript : env.plotScript
+}
+
 interface PreFitGate {
   ok: boolean
   configPath: string
@@ -803,7 +882,10 @@ function gateBeforeFit(args: {
   warnings.push(...plainIssues(gate.warnings))
 
   // ctpwa 权威层：外部 include / 模型名 / 参数结构只有引擎能定论。
-  const deep = args.skipDeep === true ? { ran: false, ok: false, error: '已跳过（skipDeep）' } : deepValidateConfig(configPath)
+  const deep: DeepValidateResult =
+    args.skipDeep === true
+      ? { ran: false, ok: false, error: '已跳过（skipDeep）' }
+      : deepValidateConfig(configPath, args.fitScript)
   if (deep.ran && !deep.ok) {
     errors.push({ code: 'ctpwa-config-invalid', message: `ctpwa 拒绝该配置: ${deep.message ?? deep.status ?? 'DecayInfo 校验失败'}` })
   } else if (!deep.ran) {
@@ -832,9 +914,38 @@ function gateBeforeFit(args: {
   }
 
   for (const w of deepConstraintWarnings(deep)) warnings.push(w)
+  if (deep.validatorFallback !== undefined) {
+    warnings.push({ code: 'script-validator-fallback', message: deep.validatorFallback })
+  }
 
   // 同目录漂移：config 或拟合设置变了 → 旧结果不再对应（B1 的核心价值）。
-  const drift = checkProvenanceDrift(args.iterDir, text, args.scriptArgs, args.fitScript)
+  const scriptPins = readScriptPins(args.iterDir)
+  const fitScriptForCheck = args.fitScript ?? join(args.iterDir, 'fit.py')
+  let fitScriptMd5: string | undefined
+  if (existsSync(fitScriptForCheck)) {
+    try {
+      fitScriptMd5 = scriptFileMd5(fitScriptForCheck)
+    } catch {
+      fitScriptMd5 = undefined
+    }
+  }
+  const fitPin = scriptPins?.scripts.fit
+  if (fitPin !== undefined) {
+    if (fitScriptMd5 === undefined) {
+      warnings.push({
+        code: 'fit-script-missing',
+        message: `scripts.json 记录了 fit 脚本 ${fitPin.id}，但 ${fitScriptForCheck} 不存在`,
+      })
+    } else if (fitPin.md5 !== fitScriptMd5) {
+      warnings.push({
+        code: 'fit-script-changed-since-pin',
+        message:
+          `fit.py 快照与 scripts.json 记录不一致（md5 ${fitPin.md5} -> ${fitScriptMd5}）——` +
+          `本轮脚本在快照之后被改过，结果与该轮 pin 不对应`,
+      })
+    }
+  }
+  const drift = checkProvenanceDrift(args.iterDir, text, args.scriptArgs, args.fitScript, fitScriptMd5)
   warnings.push(...drift.drift.map((d) => ({ code: d.code, message: d.message })))
 
   // B2：git 绑定 + md5 ↔ commit 互验。dirty 说明 HEAD 不是这份配置；blob 比对
@@ -857,6 +968,21 @@ function gateBeforeFit(args: {
       }
     }
   }
+  // Script git binding: the fit.py snapshot must also be what HEAD carries.
+  let gitVerifiedScript: boolean | undefined
+  if (git !== undefined && fitPin !== undefined && fitScriptMd5 !== undefined) {
+    const rel = relInside(analysisDir, fitScriptForCheck)
+    if (rel !== undefined) {
+      const blob = blobMd5(analysisDir, rel, git.commit ?? 'HEAD')
+      gitVerifiedScript = blob !== undefined && blob === fitScriptMd5
+      if (!gitVerifiedScript) {
+        warnings.push({
+          code: 'git-fit-script-not-committed',
+          message: `${rel} 的脚本快照不在 git HEAD 里（或与 HEAD 内容不同）——本轮结果无法从 commit 复原 fit.py`,
+        })
+      }
+    }
+  }
 
   const ok = errors.length === 0
   let provenance: Provenance | undefined
@@ -871,6 +997,7 @@ function gateBeforeFit(args: {
         config: cfg,
         gate,
         ...(args.fitScript !== undefined ? { fitScript: args.fitScript } : {}),
+        ...(scriptPins !== undefined ? { scripts: scriptPins.scripts } : {}),
         ...(args.jobScript !== undefined ? { jobScript: args.jobScript } : {}),
         ...(args.target !== undefined ? { target: args.target } : {}),
         ...(args.runScript !== undefined ? { runScript: args.runScript } : {}),
@@ -878,6 +1005,7 @@ function gateBeforeFit(args: {
         init: args.init ?? initFromScriptArgs(args.scriptArgs),
         ...(git !== undefined ? { git } : {}),
         ...(gitVerified !== undefined ? { gitVerified } : {}),
+        ...(gitVerifiedScript !== undefined ? { gitVerifiedScript } : {}),
       })
       provenanceFile = writeProvenance(args.iterDir, provenance)
     } catch (e) {
@@ -3628,12 +3756,12 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_iter_start',
-    description: '[仅新 baseline] 建 iterations/iter-N/（复制基座 config + job.sh、软链 fit.py）。',
+    description: '[仅新 baseline] 建 iterations/iter-N/（复制基座 config + job.sh、快照 fit.py）。',
     parameters: {
       iterationsRoot: { type: 'string', required: true, description: 'iterations/ 目录（如 <分析目录>/iterations）' },
       baseConfigPath: { type: 'string', required: true, description: '本轮基座 config.yml（上一轮的 config 或项目初始 config）' },
-      fitScriptPath: { type: 'string', description: 'fit.py 来源（默认插件自带 scripts/aifit.py；可用 PWA_FIT_SCRIPT 覆盖）' },
-      plotScriptPath: { type: 'string', description: 'plot.py 来源（默认无；可用 PWA_PLOT_SCRIPT 设置）' },
+      fitScriptPath: { type: 'string', description: 'fit 脚本来源：库 id（如 fit/aifit）或路径；省略 = 继承基线的脚本快照（否则用库默认）' },
+      plotScriptPath: { type: 'string', description: 'plot 脚本来源：库 id（如 plot/plot）或路径；省略 = 继承基线' },
     },
     output: {
       schema: {
@@ -3659,11 +3787,15 @@ export function apply(ctx: Context) {
     },
     async execute(args: { iterationsRoot: string; baseConfigPath: string; fitScriptPath?: string; plotScriptPath?: string }) {
       try {
+        const envFitScript = envScriptDefault('PWA_FIT_SCRIPT')
+        const envPlotScript = envScriptDefault('PWA_PLOT_SCRIPT')
         const r = startIteration({
           iterationsRoot: args.iterationsRoot,
           baseConfigPath: args.baseConfigPath,
-          fitScriptPath: args.fitScriptPath ?? resolveEnv().fitScript,
-          plotScriptPath: args.plotScriptPath ?? resolveEnv().plotScript,
+          ...(args.fitScriptPath !== undefined ? { fitScriptPath: args.fitScriptPath } : {}),
+          ...(args.plotScriptPath !== undefined ? { plotScriptPath: args.plotScriptPath } : {}),
+          ...(envFitScript !== undefined ? { envFitScript } : {}),
+          ...(envPlotScript !== undefined ? { envPlotScript } : {}),
         })
         // Plan A：iter_start 是唯一的“新轮次”入口；已有 loop 状态时自动
         // 把当前轮次推进到新目录，loop_next 只负责评估/收敛。
@@ -3679,8 +3811,13 @@ export function apply(ctx: Context) {
           loopState.phase = 'evaluate'
           saveLoopState(loopState)
         }
-        // B2：新迭代目录（config + note 骨架）立即入库
-        const gitRec = gitRecord(r.iterDir, [`${r.iterDir}/config.yml`, `${r.iterDir}/note.md`], `iter-${String(r.iter).padStart(3, '0')}: new iteration from ${args.baseConfigPath}`, { 'Pwa-Kind': 'start', 'Pwa-Iter': r.iter })
+        // B2：新迭代目录（config + 脚本快照 + scripts.json）立即入库
+        const gitRec = gitRecord(
+          r.iterDir,
+          [`${r.iterDir}/config.yml`, ...r.scriptFiles],
+          `iter-${String(r.iter).padStart(3, '0')}: new iteration from ${args.baseConfigPath}`,
+          { 'Pwa-Kind': 'start', 'Pwa-Iter': r.iter },
+        )
         return {
           iter: r.iter,
           iterDir: r.iterDir,
@@ -6130,7 +6267,7 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
         items: removalParam,
         description: '要试探的删除候选（显著性检查：删掉份额不显著/撞边界的态，看 ΔNLL 是否显著变差），最多 5 个。candidates 与 removals 至少给一个',
       },
-      fitScriptPath: { type: 'string', description: 'fit.py 来源（默认插件自带 scripts/aifit.py；可用 PWA_FIT_SCRIPT 覆盖）' },
+      fitScriptPath: { type: 'string', description: 'fit 脚本来源：库 id（如 fit/aifit）或路径；省略 = 继承基线的脚本快照' },
       jobScript: { type: 'string', description: 'target=slurm 的提交脚本（默认 <baseIterDir>/job.sh，缺失则装内置模板）：所有候选共用它，插件用 --chdir 切到各 _trials/<候选>。其他 target 忽略。' },
       target: { type: 'string', enum: ['auto', 'cpu', 'gpu', 'slurm'], description: '候选短拟合在哪跑（规则同 run_fit）：auto=宿主 GPU→CPU；cpu=本机（慢，适合小样本筛候选）；slurm=集群批量。默认 auto。' },
       runScript: { type: 'string', description: 'AI 自己的启动脚本（相对 baseIterDir）：给了就忽略 target，每个候选在各自 trial 目录里用 bash 执行它（必须前台阻塞到结束）。' },
@@ -6222,7 +6359,8 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
       }
       const iterationsRoot = iterationsRootOf(args.baseIterDir)
       const env = resolveEnv()
-      const fitScriptPath = args.fitScriptPath ?? env.fitScript
+      const envFitScript = envScriptDefault('PWA_FIT_SCRIPT')
+      const envPlotScript = envScriptDefault('PWA_PLOT_SCRIPT')
       const runs = String(args.shortRuns ?? 1)
       const maxIter = String(args.shortMaxIter ?? 500)
       const jobs: { candidate: string; iterDir: string; jobId: string; changed: string[] }[] = []
@@ -6241,7 +6379,7 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
       }
       // Validate + build trial dirs for every candidate first (skipping invalid),
       // so we can decide to batch them under one job after the fact.
-      const pending: { candidate: string; iterDir: string; changed: string[] }[] = []
+      const pending: { candidate: string; iterDir: string; changed: string[]; scriptFiles: string[] }[] = []
       let idx = 0
       /** Apply one edit to a fresh copy of the base config and materialize a trial dir. */
       const buildTrial = (
@@ -6262,11 +6400,13 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
             skipped.push({ candidate: candidateId, errors: [...finalV.errors, ...finalXref.errors] })
             return
           }
-          const { trialDir, changed, warnings: trialWarnings } = createTrialDir({
+          const { trialDir, changed, warnings: trialWarnings, scriptFiles } = createTrialDir({
             iterationsRoot,
             baseConfigPath: baseConfig,
             label,
-            fitScriptPath,
+            ...(args.fitScriptPath !== undefined ? { fitScriptPath: args.fitScriptPath } : {}),
+            ...(envFitScript !== undefined ? { envFitScript } : {}),
+            ...(envPlotScript !== undefined ? { envPlotScript } : {}),
           })
           warnings.push(...trialWarnings)
           const target = `${trialDir}/config.yml`
@@ -6274,7 +6414,7 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
           const tmp = `${target}.tmp-${Date.now().toString(36)}`
           writeFileSync(tmp, dumpConfig(cfg))
           renameSync(tmp, target)
-          pending.push({ candidate: candidateId, iterDir: trialDir, changed: [...changed, ...res.changed] })
+          pending.push({ candidate: candidateId, iterDir: trialDir, changed: [...changed, ...res.changed], scriptFiles })
         } catch (e) {
           skipped.push({ candidate: candidateId, errors: [{ code: 'trial-failed', message: (e as Error).message }] })
         }
@@ -6294,7 +6434,7 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
         const g = gateBeforeFit({
           iterDir: p.iterDir,
           tool: 'auto_pwa_try_candidates',
-          fitScript: fitScriptPath,
+          fitScript: join(p.iterDir, 'fit.py'),
           scriptArgs: fitArgs,
         })
         if (!g.ok) {
@@ -6310,7 +6450,7 @@ function estimateCpuCost(scriptArgs: string[] | undefined): string | undefined {
       if (pending.length > 0) {
         const gitBatch = gitRecord(
           args.baseIterDir,
-          pending.map((p) => `${p.iterDir}/config.yml`),
+          pending.flatMap((p) => [`${p.iterDir}/config.yml`, ...p.scriptFiles]),
           `trials(${baseIterName}): ${pending.map((p) => p.candidate).join(', ')}`,
           { 'Pwa-Kind': 'trial', 'Pwa-Resonance': pending.map((p) => p.candidate).join(',') },
         )
