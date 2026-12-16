@@ -9,7 +9,7 @@
  *
  * Pure functions; no I/O.
  */
-import type { ScriptPin, ScriptRole } from './script-library.js'
+import type { ScriptCompanionPin, ScriptPin, ScriptRole } from './script-library.js'
 
 export interface IterationRecord {
   /** Iteration number, e.g. 1. */
@@ -95,6 +95,8 @@ export interface IterationRecord {
     fitScriptMd5?: string
     /** Script-library pin for this round (fit/plot snapshot id, source, md5). */
     scripts?: Partial<Record<ScriptRole, ScriptPin>>
+    /** Helper modules copied next to fit.py/plot.py (e.g. pwa_optimizer.py). */
+    scriptCompanions?: ScriptCompanionPin[]
     scriptArgs?: string[]
     init?: { source?: string; seed?: number; from?: string; note?: string }
     /** B2 本地 git 绑定：commit 可复原该轮 config（md5 互验）。 */
@@ -350,6 +352,13 @@ export function renderReport(record: IterationRecord): string {
             : ''
       parts.push(
         `<dt>fit 脚本来源</dt><dd><code>${escapeHtml(s.id)}</code> [${escapeHtml(s.source)}] ${escapeHtml(origin)}${escapeHtml(template)}${verified}</dd>`,
+      )
+    }
+    if (p.scriptCompanions !== undefined && p.scriptCompanions.length > 0) {
+      parts.push(
+        `<dt>helper 模块</dt><dd>${p.scriptCompanions
+          .map((c) => `<code>${escapeHtml(c.file)}</code> md5 <code>${escapeHtml(c.md5)}</code>`)
+          .join('；')}</dd>`,
       )
     }
     if (p.scriptArgs !== undefined) parts.push(`<dt>运行设置</dt><dd><code>${escapeHtml(p.scriptArgs.join(' '))}</code></dd>`)

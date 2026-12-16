@@ -2249,6 +2249,8 @@ Resonances:
       expect(pins.scripts.fit?.source).toBe('library')
       expect(pins.scripts.fit?.mode).toBe('snapshot')
       expect(out.changed.some((c) => c.includes('fit.py <- fit/aifit'))).toBe(true)
+      expect(existsSync(join(out.iterDir, 'pwa_optimizer.py'))).toBe(true)
+      expect(existsSync(join(dir, 'scripts', 'lib', 'pwa_optimizer.py'))).toBe(true)
       const tracked = execFileSync(
         'git',
         ['--git-dir', join(dir, '.pwa-git'), '--work-tree', dir, 'ls-files'],
@@ -2257,6 +2259,8 @@ Resonances:
       expect(tracked).toContain('iterations/iter-001/fit.py')
       expect(tracked).toContain('iterations/iter-001/scripts.json')
       expect(tracked).toContain('scripts/fit/aifit.py')
+      expect(tracked).toContain('iterations/iter-001/pwa_optimizer.py')
+      expect(tracked).toContain('scripts/lib/pwa_optimizer.py')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

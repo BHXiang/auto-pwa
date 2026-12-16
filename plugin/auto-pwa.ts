@@ -945,6 +945,33 @@ function gateBeforeFit(args: {
       })
     }
   }
+  const companionChecks: { file: string; md5: string }[] = []
+  for (const companion of scriptPins?.companions ?? []) {
+    const companionPath = join(args.iterDir, companion.file)
+    if (!existsSync(companionPath)) {
+      warnings.push({
+        code: 'script-companion-missing',
+        message: `scripts.json 记录了 helper ${companion.file}，但 ${companionPath} 不存在`,
+      })
+      continue
+    }
+    let md5: string | undefined
+    try {
+      md5 = scriptFileMd5(companionPath)
+    } catch {
+      md5 = undefined
+    }
+    if (md5 === undefined) continue
+    companionChecks.push({ file: companion.file, md5 })
+    if (md5 !== companion.md5) {
+      warnings.push({
+        code: 'script-companion-changed-since-pin',
+        message:
+          `helper ${companion.file} 与 scripts.json 记录不一致（md5 ${companion.md5} -> ${md5}）——` +
+          `本轮脚本依赖在快照之后被改过`,
+      })
+    }
+  }
   const drift = checkProvenanceDrift(args.iterDir, text, args.scriptArgs, args.fitScript, fitScriptMd5)
   warnings.push(...drift.drift.map((d) => ({ code: d.code, message: d.message })))
 
@@ -968,18 +995,29 @@ function gateBeforeFit(args: {
       }
     }
   }
-  // Script git binding: the fit.py snapshot must also be what HEAD carries.
+  // Script git binding: fit.py plus copied helpers must be what HEAD carries.
   let gitVerifiedScript: boolean | undefined
-  if (git !== undefined && fitPin !== undefined && fitScriptMd5 !== undefined) {
+  const scriptGitChecks: { rel: string; md5: string; label: string }[] = []
+  if (fitPin !== undefined && fitScriptMd5 !== undefined) {
     const rel = relInside(analysisDir, fitScriptForCheck)
-    if (rel !== undefined) {
-      const blob = blobMd5(analysisDir, rel, git.commit ?? 'HEAD')
-      gitVerifiedScript = blob !== undefined && blob === fitScriptMd5
-      if (!gitVerifiedScript) {
-        warnings.push({
-          code: 'git-fit-script-not-committed',
-          message: `${rel} 的脚本快照不在 git HEAD 里（或与 HEAD 内容不同）——本轮结果无法从 commit 复原 fit.py`,
-        })
+    if (rel !== undefined) scriptGitChecks.push({ rel, md5: fitScriptMd5, label: 'fit.py' })
+  }
+  for (const check of companionChecks) {
+    const rel = relInside(analysisDir, join(args.iterDir, check.file))
+    if (rel !== undefined) scriptGitChecks.push({ rel, md5: check.md5, label: check.file })
+  }
+  if (git !== undefined && scriptGitChecks.length > 0) {
+    gitVerifiedScript = scriptGitChecks.every(
+      (check) => blobMd5(analysisDir, check.rel, git.commit ?? 'HEAD') === check.md5,
+    )
+    if (!gitVerifiedScript) {
+      for (const check of scriptGitChecks) {
+        if (blobMd5(analysisDir, check.rel, git.commit ?? 'HEAD') !== check.md5) {
+          warnings.push({
+            code: 'git-script-not-committed',
+            message: `${check.rel}（${check.label}）不在 git HEAD 里（或与 HEAD 内容不同）——本轮结果无法从 commit 复原脚本`,
+          })
+        }
       }
     }
   }
@@ -998,6 +1036,7 @@ function gateBeforeFit(args: {
         gate,
         ...(args.fitScript !== undefined ? { fitScript: args.fitScript } : {}),
         ...(scriptPins !== undefined ? { scripts: scriptPins.scripts } : {}),
+        ...(scriptPins?.companions !== undefined ? { scriptCompanions: scriptPins.companions } : {}),
         ...(args.jobScript !== undefined ? { jobScript: args.jobScript } : {}),
         ...(args.target !== undefined ? { target: args.target } : {}),
         ...(args.runScript !== undefined ? { runScript: args.runScript } : {}),

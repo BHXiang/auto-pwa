@@ -56,6 +56,8 @@ export interface ScriptPin {
 export interface ScriptPinsFile {
   schemaVersion: number
   scripts: Partial<Record<ScriptRole, ScriptPin>>
+  /** Helper modules copied next to the script snapshots (e.g. pwa_optimizer.py). */
+  companions?: ScriptCompanionPin[]
 }
 
 export interface LibraryScriptEntry {
@@ -63,6 +65,32 @@ export interface LibraryScriptEntry {
   id: string
   path: string
   file: string
+}
+
+/** A helper module in `<analysis>/scripts/lib/` (shared by fit/plot scripts). */
+export interface LibraryCompanion {
+  file: string
+  path: string
+  libraryPath: string
+}
+
+/** A helper module copied into an iteration dir alongside fit.py/plot.py. */
+export interface ResolvedCompanion {
+  file: string
+  fromPath: string
+  source: 'library' | 'inherit'
+  libraryPath?: string
+  inheritedFrom?: string
+}
+
+export interface ScriptCompanionPin {
+  /** Filename inside the iteration directory (e.g. pwa_optimizer.py). */
+  file: string
+  md5: string
+  source: 'library' | 'inherit'
+  libraryPath?: string
+  inheritedFrom?: string
+  recordedAt: string
 }
 
 /** A script selected for a new iteration, before it is snapshotted. */
@@ -82,6 +110,7 @@ export interface ResolvedScript {
 export interface SeedResult {
   seeded: boolean
   files: string[]
+  messages: string[]
   warnings: string[]
 }
 
@@ -120,6 +149,7 @@ export interface IterationScriptRequest {
 export interface IterationScriptsResolution {
   fit?: ResolvedScript
   plot?: ResolvedScript
+  companions: ResolvedCompanion[]
   warnings: string[]
   seededFiles: string[]
   messages: string[]
@@ -128,6 +158,7 @@ export interface IterationScriptsResolution {
 export interface MaterializedScripts {
   files: string[]
   pins: Partial<Record<ScriptRole, ScriptPin>>
+  companions: ScriptCompanionPin[]
   changed: string[]
   pinFile?: string
 }
@@ -188,24 +219,88 @@ export function listLibraryScripts(analysisRoot: string, role: ScriptRole): Libr
 }
 
 /**
- * Seed the analysis fit library from the bundled aifit template when the
- * library has no fit script. Never overwrites: user edits stay untouched.
+ * List helper modules in `<analysis>/scripts/lib/`.
+ *
+ * Helpers are not selectable entry points; they are copied next to the
+ * iteration's fit.py/plot.py so scripts like aifit can `import pwa_optimizer`
+ * after the snapshot. Every `.py` file in lib/ is copied.
+ */
+export function listLibraryCompanions(analysisRoot: string): LibraryCompanion[] {
+  const dir = join(scriptLibraryRoot(analysisRoot), 'lib')
+  if (!existsSync(dir)) return []
+  let names: string[]
+  try {
+    names = readdirSync(dir)
+  } catch {
+    return []
+  }
+  return names
+    .filter((name) => name.endsWith('.py'))
+    .sort()
+    .flatMap((name) => {
+      const path = join(dir, name)
+      if (!isFile(path)) return []
+      return [
+        {
+          file: name,
+          path,
+          libraryPath: relative(resolve(analysisRoot), path).split(/[\\/]/).join('/'),
+        },
+      ]
+    })
+}
+
+/**
+ * Seed the analysis fit library from the bundled template:
+ *   scripts/fit/aifit.py        when there is no fit entry at all
+ *   scripts/lib/pwa_optimizer.py when that helper is missing (aifit imports it)
+ * Never overwrites existing files: user edits stay untouched.
  */
 export function ensureFitLibrarySeed(analysisRoot: string, bundledPath = bundledAifitPath()): SeedResult {
-  const existing = listLibraryScripts(analysisRoot, 'fit')
-  if (existing.length > 0) return { seeded: false, files: [], warnings: [] }
-  if (!existsSync(bundledPath) || !isFile(bundledPath)) {
-    return { seeded: false, files: [], warnings: [`插件自带 aifit.py 不存在，无法 seed 脚本库: ${bundledPath}`] }
+  const files: string[] = []
+  const messages: string[] = []
+  const warnings: string[] = []
+  const bundledOk = existsSync(bundledPath) && isFile(bundledPath)
+
+  if (listLibraryScripts(analysisRoot, 'fit').length === 0) {
+    if (!bundledOk) {
+      warnings.push(`插件自带 aifit.py 不存在，无法 seed 脚本库: ${bundledPath}`)
+    } else {
+      const dir = join(scriptLibraryRoot(analysisRoot), 'fit')
+      const target = join(dir, DEFAULT_FIT_FILENAME)
+      try {
+        mkdirSync(dir, { recursive: true })
+        copyFileSync(bundledPath, target)
+        files.push(target)
+        messages.push(
+          `${SCRIPT_LIBRARY_DIRNAME}/fit/${DEFAULT_FIT_FILENAME} <- 插件模板（首次 seed，可自行微调）`,
+        )
+      } catch (e) {
+        warnings.push(`seed 脚本库失败（${(e as Error).message}）: ${target}`)
+      }
+    }
   }
-  const dir = join(scriptLibraryRoot(analysisRoot), 'fit')
-  const target = join(dir, DEFAULT_FIT_FILENAME)
-  try {
-    mkdirSync(dir, { recursive: true })
-    copyFileSync(bundledPath, target)
-    return { seeded: true, files: [target], warnings: [] }
-  } catch (e) {
-    return { seeded: false, files: [], warnings: [`seed 脚本库失败（${(e as Error).message}）: ${target}`] }
+
+  const optimizerSource = join(dirname(bundledPath), 'pwa_optimizer.py')
+  const optimizerTarget = join(scriptLibraryRoot(analysisRoot), 'lib', 'pwa_optimizer.py')
+  if (!existsSync(optimizerTarget)) {
+    if (!existsSync(optimizerSource) || !isFile(optimizerSource)) {
+      warnings.push(`插件自带 pwa_optimizer.py 不存在，无法 seed 脚本库: ${optimizerSource}`)
+    } else {
+      try {
+        mkdirSync(dirname(optimizerTarget), { recursive: true })
+        copyFileSync(optimizerSource, optimizerTarget)
+        files.push(optimizerTarget)
+        messages.push(
+          `${SCRIPT_LIBRARY_DIRNAME}/lib/pwa_optimizer.py <- 插件模板（aifit 依赖，随快照复制）`,
+        )
+      } catch (e) {
+        warnings.push(`seed 脚本库失败（${(e as Error).message}）: ${optimizerTarget}`)
+      }
+    }
   }
+
+  return { seeded: files.length > 0, files, messages, warnings }
 }
 
 /** Read `<iterDir>/scripts.json` (tolerant: missing/corrupt -> undefined). */
@@ -213,16 +308,38 @@ export function readScriptPins(iterDir: string): ScriptPinsFile | undefined {
   const path = join(iterDir, SCRIPT_PINS_FILENAME)
   if (!existsSync(path)) return undefined
   try {
-    const raw = JSON.parse(readFileSync(path, 'utf8')) as { schemaVersion?: unknown; scripts?: unknown }
+    const raw = JSON.parse(readFileSync(path, 'utf8')) as {
+      schemaVersion?: unknown
+      scripts?: unknown
+      companions?: unknown
+    }
     if (raw.scripts === null || typeof raw.scripts !== 'object' || Array.isArray(raw.scripts)) return undefined
     const scripts: Partial<Record<ScriptRole, ScriptPin>> = {}
     for (const role of SCRIPT_ROLES) {
       const entry = (raw.scripts as Record<string, unknown>)[role]
       if (entry !== null && typeof entry === 'object' && !Array.isArray(entry)) scripts[role] = entry as ScriptPin
     }
+    const companions = Array.isArray(raw.companions)
+      ? raw.companions.flatMap((c): ScriptCompanionPin[] => {
+          if (c === null || typeof c !== 'object') return []
+          const obj = c as Record<string, unknown>
+          if (typeof obj.file !== 'string' || typeof obj.md5 !== 'string') return []
+          return [
+            {
+              file: obj.file,
+              md5: obj.md5,
+              source: obj.source === 'inherit' ? 'inherit' : 'library',
+              ...(typeof obj.libraryPath === 'string' ? { libraryPath: obj.libraryPath } : {}),
+              ...(typeof obj.inheritedFrom === 'string' ? { inheritedFrom: obj.inheritedFrom } : {}),
+              recordedAt: typeof obj.recordedAt === 'string' ? obj.recordedAt : '',
+            },
+          ]
+        })
+      : undefined
     return {
       schemaVersion: typeof raw.schemaVersion === 'number' ? raw.schemaVersion : SCRIPT_PIN_SCHEMA_VERSION,
       scripts,
+      ...(companions !== undefined && companions.length > 0 ? { companions } : {}),
     }
   } catch {
     return undefined
@@ -233,9 +350,14 @@ export function readScriptPins(iterDir: string): ScriptPinsFile | undefined {
 export function writeScriptPins(
   iterDir: string,
   scripts: Partial<Record<ScriptRole, ScriptPin>>,
+  companions: ScriptCompanionPin[] = [],
 ): string {
   const path = join(iterDir, SCRIPT_PINS_FILENAME)
-  const data: ScriptPinsFile = { schemaVersion: SCRIPT_PIN_SCHEMA_VERSION, scripts }
+  const data: ScriptPinsFile = {
+    schemaVersion: SCRIPT_PIN_SCHEMA_VERSION,
+    scripts,
+    ...(companions.length > 0 ? { companions } : {}),
+  }
   const tmp = `${path}.tmp-${Date.now().toString(36)}`
   mkdirSync(iterDir, { recursive: true })
   writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`)
@@ -449,11 +571,7 @@ export function resolveScriptChoice(options: ResolveScriptOptions): ResolveScrip
     const seed = ensureFitLibrarySeed(analysisRoot, bundledPath)
     warnings.push(...seed.warnings)
     seededFiles.push(...seed.files)
-    if (seed.seeded) {
-      messages.push(
-        `${SCRIPT_LIBRARY_DIRNAME}/fit/${DEFAULT_FIT_FILENAME} <- 插件模板（首次 seed，可自行微调）`,
-      )
-    }
+    messages.push(...seed.messages)
   }
 
   const explicit = cleanSpec(options.explicit)
@@ -549,10 +667,62 @@ export function resolveIterationScripts(options: IterationScriptRequest): Iterat
     ...(baseIterDir !== undefined ? { baseIterDir } : {}),
     ...(options.envPlotScript !== undefined ? { envDefault: options.envPlotScript } : {}),
   })
+  const companionWarnings: string[] = []
+  let companions: ResolvedCompanion[] = listLibraryCompanions(analysisRoot).map((c) => ({
+    file: c.file,
+    fromPath: c.path,
+    source: 'library',
+    libraryPath: c.libraryPath,
+  }))
+  const allInherited =
+    fit.script !== undefined &&
+    fit.script.source === 'inherit' &&
+    (plot.script === undefined || plot.script.source === 'inherit')
+  if (allInherited && baseIterDir !== undefined) {
+    const baseCompanions = readScriptPins(baseIterDir)?.companions ?? []
+    if (baseCompanions.length > 0) {
+      const inherited: ResolvedCompanion[] = []
+      let ok = true
+      for (const companion of baseCompanions) {
+        const fromPath = join(baseIterDir, companion.file)
+        if (!existsSync(fromPath) || !isFile(fromPath)) {
+          companionWarnings.push(
+            `基线 ${basename(baseIterDir)} 的 helper ${companion.file} 不存在（${fromPath}）——已回退到脚本库的 helper`,
+          )
+          ok = false
+          break
+        }
+        let actual: string
+        try {
+          actual = scriptFileMd5(fromPath)
+        } catch (e) {
+          companionWarnings.push(
+            `基线 ${basename(baseIterDir)} 的 helper ${companion.file} 不可读（${(e as Error).message}）——已回退到脚本库的 helper`,
+          )
+          ok = false
+          break
+        }
+        if (actual !== companion.md5) {
+          companionWarnings.push(
+            `基线 ${basename(baseIterDir)} 的 helper ${companion.file} 与 scripts.json 记录不一致（md5 ${companion.md5} -> ${actual}）——按实际内容继承`,
+          )
+        }
+        inherited.push({
+          file: companion.file,
+          fromPath,
+          source: 'inherit',
+          ...(companion.libraryPath !== undefined ? { libraryPath: companion.libraryPath } : {}),
+          inheritedFrom: basename(baseIterDir),
+        })
+      }
+      if (ok) companions = inherited
+    }
+  }
   return {
     ...(fit.script !== undefined ? { fit: fit.script } : {}),
     ...(plot.script !== undefined ? { plot: plot.script } : {}),
-    warnings: [...fit.warnings, ...plot.warnings],
+    companions,
+    warnings: [...fit.warnings, ...plot.warnings, ...companionWarnings],
     seededFiles: [...fit.seededFiles, ...plot.seededFiles],
     messages: [...fit.messages, ...plot.messages],
   }
@@ -592,11 +762,19 @@ export function snapshotScript(
 export function materializeScripts(
   iterDir: string,
   scripts: Partial<Record<ScriptRole, ResolvedScript>>,
+  companions: ResolvedCompanion[] = [],
   when = new Date(),
 ): MaterializedScripts {
   const files: string[] = []
   const pins: Partial<Record<ScriptRole, ScriptPin>> = {}
+  const companionPins: ScriptCompanionPin[] = []
   const changed: string[] = []
+  const reserved = new Set(Object.values(CANONICAL_SCRIPT_NAMES))
+  for (const companion of companions) {
+    if (reserved.has(companion.file)) {
+      throw new Error(`scripts/lib/${companion.file} 与规范脚本名冲突（fit.py/plot.py）`)
+    }
+  }
   for (const role of SCRIPT_ROLES) {
     const resolved = scripts[role]
     if (resolved === undefined) continue
@@ -605,9 +783,28 @@ export function materializeScripts(
     pins[role] = pin
     changed.push(`${CANONICAL_SCRIPT_NAMES[role]} <- ${pin.id} [${pin.source}] md5 ${pin.md5.slice(0, 8)}`)
   }
-  if (Object.keys(pins).length === 0) return { files, pins, changed }
-  const pinFile = writeScriptPins(iterDir, pins)
+  for (const companion of companions) {
+    const target = join(iterDir, companion.file)
+    if (resolve(companion.fromPath) !== resolve(target)) copyFileSync(companion.fromPath, target)
+    const md5 = scriptFileMd5(target)
+    files.push(target)
+    companionPins.push({
+      file: companion.file,
+      md5,
+      source: companion.source,
+      ...(companion.libraryPath !== undefined ? { libraryPath: companion.libraryPath } : {}),
+      ...(companion.inheritedFrom !== undefined ? { inheritedFrom: companion.inheritedFrom } : {}),
+      recordedAt: when.toISOString(),
+    })
+    changed.push(
+      `${companion.file} <- ${companion.libraryPath ?? companion.inheritedFrom ?? companion.source} md5 ${md5.slice(0, 8)}`,
+    )
+  }
+  if (Object.keys(pins).length === 0 && companionPins.length === 0) {
+    return { files, pins, companions: companionPins, changed }
+  }
+  const pinFile = writeScriptPins(iterDir, pins, companionPins)
   files.push(pinFile)
   changed.push(`${SCRIPT_PINS_FILENAME}（本轮脚本 pin）`)
-  return { files, pins, changed, pinFile }
+  return { files, pins, companions: companionPins, changed, pinFile }
 }

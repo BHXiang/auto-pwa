@@ -6,7 +6,7 @@ import { parseConfig } from '../src/config-edit.js'
 import { resetGitProbe } from '../src/git-log.js'
 import { gateConfig } from '../src/config-gate.js'
 import { defaultDb } from '../src/db.js'
-import { scriptFileMd5, type ScriptPin } from '../src/script-library.js'
+import { scriptFileMd5, type ScriptCompanionPin, type ScriptPin } from '../src/script-library.js'
 import {
   buildProvenance,
   writeProvenance,
@@ -57,6 +57,7 @@ function build(
   scriptArgs?: string[],
   fitScript?: string,
   scripts?: { fit?: ScriptPin; plot?: ScriptPin },
+  scriptCompanions?: ScriptCompanionPin[],
 ) {
   const cfg = parseConfig(text)
   const gate = gateConfig(cfg, text, defaultDb)
@@ -70,6 +71,7 @@ function build(
     ...(scriptArgs !== undefined ? { scriptArgs } : {}),
     ...(fitScript !== undefined ? { fitScript } : {}),
     ...(scripts !== undefined ? { scripts } : {}),
+    ...(scriptCompanions !== undefined ? { scriptCompanions } : {}),
   })
 }
 
@@ -178,6 +180,21 @@ describe('provenance record (B1)', () => {
       const p = build(dir, CONFIG, undefined, undefined, { fit: pin })
       expect(p.scripts?.fit?.id).toBe('fit/aifit')
       expect(provenanceSummary(p).scripts?.fit?.md5).toBe(pin.md5)
+    })
+  })
+
+  it('carries helper-module pins into the record and the diary summary', () => {
+    withTmp((dir) => {
+      const companion: ScriptCompanionPin = {
+        file: 'pwa_optimizer.py',
+        md5: 'b'.repeat(32),
+        source: 'library',
+        libraryPath: 'scripts/lib/pwa_optimizer.py',
+        recordedAt: '2026-01-01T00:00:00.000Z',
+      }
+      const p = build(dir, CONFIG, undefined, undefined, undefined, [companion])
+      expect(p.scriptCompanions?.[0]?.file).toBe('pwa_optimizer.py')
+      expect(provenanceSummary(p).scriptCompanions?.[0]?.md5).toBe(companion.md5)
     })
   })
 

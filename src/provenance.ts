@@ -22,7 +22,7 @@ import type { PwaConfig } from './types.js'
 import { md5, type GateResult, type GateStats } from './config-gate.js'
 import { dbIntegrity, defaultDb, pdgProvider } from './db.js'
 import { auditLocalStates, type LocalStateAudit } from './local-states.js'
-import type { ScriptPin, ScriptRole } from './script-library.js'
+import type { ScriptCompanionPin, ScriptPin, ScriptRole } from './script-library.js'
 import pdgManifestJson from '../data/pdg.manifest.json' with { type: 'json' }
 import { engineFingerprint } from './git-log.js'
 import type { GitProvenance } from './git-log.js'
@@ -97,6 +97,8 @@ export interface Provenance {
   fitScriptMd5?: string
   /** Script-library pin for this round (fit/plot snapshot id, source, md5). */
   scripts?: Partial<Record<ScriptRole, ScriptPin>>
+  /** Helper modules copied next to fit.py/plot.py (e.g. pwa_optimizer.py). */
+  scriptCompanions?: ScriptCompanionPin[]
   /** SLURM 提交脚本（job.sh）：同一 config 在不同资源/环境下 NLL 也可能不同。 */
   jobScript?: string
   jobScriptMd5?: string
@@ -113,7 +115,7 @@ export interface Provenance {
   /** 本次拟合的 config 是否真的能在 HEAD 里复原（md5 比对 blob）。
    * false = 假可复现（配置从未提交，或提交后又改过）；undefined = 无 git 记录。 */
   gitVerified?: boolean
-  /** 本轮 fit.py 快照是否也能从 HEAD 复原（与 scripts.json 的 md5 互验）。 */
+  /** 本轮 fit.py 快照及其 helper 模块是否都能从 HEAD 复原（与 scripts.json 的 md5 互验）。 */
   gitVerifiedScript?: boolean
   groups: { chain: string; intermediate: string; jp: string; names: string[] }[]
   resonances: ProvenanceResonance[]
@@ -153,6 +155,8 @@ export interface BuildProvenanceOptions {
   fitScript?: string
   /** Script-library pin for this round (fit/plot snapshot id, source, md5). */
   scripts?: Partial<Record<ScriptRole, ScriptPin>>
+  /** Helper modules copied next to fit.py/plot.py (e.g. pwa_optimizer.py). */
+  scriptCompanions?: ScriptCompanionPin[]
   /** SLURM submission script (job.sh), recorded for reproducibility. */
   jobScript?: string
   /** Resolved execution target (cpu/gpu/slurm/script). */
@@ -255,6 +259,7 @@ export function buildProvenance(options: BuildProvenanceOptions): Provenance {
     ...(options.fitScript !== undefined ? { fitScript: options.fitScript } : {}),
     ...(fitScriptMd5 !== undefined ? { fitScriptMd5 } : {}),
     ...(options.scripts !== undefined ? { scripts: options.scripts } : {}),
+    ...(options.scriptCompanions !== undefined ? { scriptCompanions: options.scriptCompanions } : {}),
     ...(options.jobScript !== undefined ? { jobScript: options.jobScript } : {}),
     ...(jobScriptMd5 !== undefined ? { jobScriptMd5 } : {}),
     ...(options.target !== undefined ? { target: options.target } : {}),
@@ -344,6 +349,8 @@ export function provenanceSummary(p: Provenance): {
   fitScriptMd5?: string
   /** Script-library pin for this round (fit/plot snapshot id, source, md5). */
   scripts?: Partial<Record<ScriptRole, ScriptPin>>
+  /** Helper modules copied next to fit.py/plot.py (e.g. pwa_optimizer.py). */
+  scriptCompanions?: ScriptCompanionPin[]
   /** SLURM 提交脚本（job.sh）：同一 config 在不同资源/环境下 NLL 也可能不同。 */
   jobScript?: string
   jobScriptMd5?: string
@@ -353,7 +360,7 @@ export function provenanceSummary(p: Provenance): {
   /** AI 自己写的启动脚本（runScript）：target=script 时的完整命令来源。 */
   runScript?: string
   runScriptMd5?: string
-  /** 本轮 fit.py 快照是否也能从 HEAD 复原（与 scripts.json 的 md5 互验）。 */
+  /** 本轮 fit.py 快照及其 helper 模块是否都能从 HEAD 复原（与 scripts.json 的 md5 互验）。 */
   gitVerifiedScript?: boolean
   scriptArgs?: string[]
   init?: { source?: string; seed?: number; from?: string; note?: string }
@@ -369,6 +376,7 @@ export function provenanceSummary(p: Provenance): {
     ...(p.fitScript !== undefined ? { fitScript: p.fitScript } : {}),
     ...(p.fitScriptMd5 !== undefined ? { fitScriptMd5: p.fitScriptMd5 } : {}),
     ...(p.scripts !== undefined ? { scripts: p.scripts } : {}),
+    ...(p.scriptCompanions !== undefined ? { scriptCompanions: p.scriptCompanions } : {}),
     ...(p.jobScript !== undefined ? { jobScript: p.jobScript } : {}),
     ...(p.jobScriptMd5 !== undefined ? { jobScriptMd5: p.jobScriptMd5 } : {}),
     ...(p.target !== undefined ? { target: p.target } : {}),

@@ -24,15 +24,20 @@ describe('analysis script library', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-pwa-scripts-seed-'))
     try {
       const lib = join(root, 'scripts', 'fit', 'aifit.py')
+      const optimizer = join(root, 'scripts', 'lib', 'pwa_optimizer.py')
       const first = ensureFitLibrarySeed(root)
       expect(first.seeded).toBe(true)
       expect(existsSync(lib)).toBe(true)
       expect(scriptFileMd5(lib)).toBe(scriptFileMd5(bundledAifitPath()))
+      expect(existsSync(optimizer)).toBe(true)
+      expect(first.messages.some((m) => m.includes('pwa_optimizer.py'))).toBe(true)
 
       writeFileSync(lib, '# tuned by the user\n')
+      writeFileSync(optimizer, '# tuned optimizer\n')
       const second = ensureFitLibrarySeed(root)
       expect(second.seeded).toBe(false)
       expect(readFileSync(lib, 'utf8')).toBe('# tuned by the user\n')
+      expect(readFileSync(optimizer, 'utf8')).toBe('# tuned optimizer\n')
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
@@ -48,8 +53,15 @@ describe('analysis script library', () => {
       expect(lstatSync(fitPath).isSymbolicLink()).toBe(false)
       expect(readFileSync(fitPath, 'utf8')).toBe(readFileSync(bundledAifitPath(), 'utf8'))
       expect(existsSync(join(root, 'scripts', 'fit', 'aifit.py'))).toBe(true)
+      expect(existsSync(join(root, 'scripts', 'lib', 'pwa_optimizer.py'))).toBe(true)
+      const optimizerPath = join(r.iterDir, 'pwa_optimizer.py')
+      expect(existsSync(optimizerPath)).toBe(true)
+      expect(scriptFileMd5(optimizerPath)).toBe(
+        scriptFileMd5(join(root, 'scripts', 'lib', 'pwa_optimizer.py')),
+      )
 
-      const pin = readScriptPins(r.iterDir)!.scripts.fit!
+      const pins = readScriptPins(r.iterDir)!
+      const pin = pins.scripts.fit!
       expect(pin.id).toBe('fit/aifit')
       expect(pin.source).toBe('library')
       expect(pin.mode).toBe('snapshot')
@@ -57,9 +69,16 @@ describe('analysis script library', () => {
       expect(pin.libraryPath).toBe('scripts/fit/aifit.py')
       expect(pin.template?.md5).toBe(scriptFileMd5(bundledAifitPath()))
       expect(pin.template?.version).toBeTruthy()
+      const companion = pins.companions?.[0]
+      expect(companion?.file).toBe('pwa_optimizer.py')
+      expect(companion?.source).toBe('library')
+      expect(companion?.libraryPath).toBe('scripts/lib/pwa_optimizer.py')
+      expect(companion?.md5).toBe(scriptFileMd5(optimizerPath))
 
       expect(r.changed.some((c) => c.startsWith('fit.py <- fit/aifit'))).toBe(true)
+      expect(r.changed.some((c) => c.includes('pwa_optimizer.py'))).toBe(true)
       expect(r.scriptFiles.some((f) => f.endsWith('fit.py'))).toBe(true)
+      expect(r.scriptFiles.some((f) => f.endsWith('pwa_optimizer.py'))).toBe(true)
       expect(r.scriptFiles.some((f) => f.endsWith('scripts.json'))).toBe(true)
       expect(r.scriptFiles.some((f) => f.endsWith(join('scripts', 'fit', 'aifit.py')))).toBe(true)
     } finally {
@@ -73,6 +92,8 @@ describe('analysis script library', () => {
       const first = startIteration({ iterationsRoot, baseConfigPath: initConfig })
       const lib = join(root, 'scripts', 'fit', 'aifit.py')
       writeFileSync(lib, `${readFileSync(lib, 'utf8')}\n# tuned\n`)
+      const libOptimizer = join(root, 'scripts', 'lib', 'pwa_optimizer.py')
+      writeFileSync(libOptimizer, '# tuned optimizer\n')
 
       const second = startIteration({ iterationsRoot, baseConfigPath: join(first.iterDir, 'config.yml') })
       expect(readFileSync(join(second.iterDir, 'fit.py'), 'utf8')).toBe(
@@ -82,6 +103,13 @@ describe('analysis script library', () => {
       expect(pin2.source).toBe('inherit')
       expect(pin2.id).toBe('fit/aifit')
       expect(pin2.inheritedFrom).toBe('iter-000')
+      // Helpers follow the inherited script snapshot, not the edited library.
+      expect(readFileSync(join(second.iterDir, 'pwa_optimizer.py'), 'utf8')).toBe(
+        readFileSync(join(first.iterDir, 'pwa_optimizer.py'), 'utf8'),
+      )
+      const companion2 = readScriptPins(second.iterDir)!.companions![0]!
+      expect(companion2.source).toBe('inherit')
+      expect(companion2.inheritedFrom).toBe('iter-000')
 
       const third = startIteration({
         iterationsRoot,
@@ -90,6 +118,9 @@ describe('analysis script library', () => {
       })
       expect(readFileSync(join(third.iterDir, 'fit.py'), 'utf8')).toBe(readFileSync(lib, 'utf8'))
       expect(readScriptPins(third.iterDir)!.scripts.fit!.source).toBe('library')
+      // An explicit script switch takes the current library helpers.
+      expect(readFileSync(join(third.iterDir, 'pwa_optimizer.py'), 'utf8')).toBe('# tuned optimizer\n')
+      expect(readScriptPins(third.iterDir)!.companions![0]!.source).toBe('library')
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

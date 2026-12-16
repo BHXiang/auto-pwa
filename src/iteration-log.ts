@@ -236,7 +236,7 @@ export function startIteration(options: {
   })
   warnings.push(...scripts.warnings)
   changed.push(...scripts.messages)
-  const materialized = materializeScripts(iterDir, scripts)
+  const materialized = materializeScripts(iterDir, scripts, scripts.companions)
   changed.push(...materialized.changed)
   const scriptFiles = [...scripts.seededFiles, ...materialized.files]
 
@@ -312,7 +312,7 @@ export function createTrialDir(options: {
   })
   warnings.push(...scripts.warnings)
   changed.push(...scripts.messages)
-  const materialized = materializeScripts(trialDir, scripts)
+  const materialized = materializeScripts(trialDir, scripts, scripts.companions)
   changed.push(...materialized.changed)
   return { trialDir, changed, warnings, scriptFiles: [...scripts.seededFiles, ...materialized.files] }
 }
