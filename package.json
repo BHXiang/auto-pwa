@@ -18,7 +18,8 @@
     "hepex"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=20",
+    "dsh": ">=0.3.0-rc.3"
   },
   "dsh": {
     "bundle": {
@@ -73,13 +74,9 @@
     "sync:pdg": "node scripts/sync-pdg.mjs"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.1",
-    "@deepseek-ai/dsh-tools": "^0.1.5-alpha.1 || ^0.2.0-rc.1 || ^0.3.0-rc.3"
+    "@deepseek-ai/cordis": "^4.0.1"
   },
   "peerDependenciesMeta": {
-    "@deepseek-ai/dsh-tools": {
-      "optional": true
-    },
     "@deepseek-ai/cordis": {
       "optional": true
     }
