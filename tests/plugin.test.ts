@@ -1971,6 +1971,22 @@ describe('auto-pwa harness wiring (ctx.jobs / guard / token-meter)', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('auto_pwa_note records the round PDF path when results_plot.pdf exists', async () => {
+    const h = harnessCtx()
+    const dir = mkdtempSync(join(tmpdir(), 'dsh-pwa-note-pdf-'))
+    try {
+      const iterDir = join(dir, 'iterations', 'iter-001')
+      mkdirSync(join(iterDir, 'results'), { recursive: true })
+      writeFileSync(join(iterDir, 'results', 'results_plot.pdf'), 'fake pdf')
+      await run(h, 'auto_pwa_note', { iterDir, title: 'x', kind: 'other', conclusion: 'c' }, { agent: { id: 'sess-1' } })
+      const summary = JSON.parse(readFileSyncSync(join(dir, 'iterations', 'SUMMARY.jsonl'), 'utf8').trim().split('\n')[0]!)
+      expect(summary.plotPdf).toBe('results/results_plot.pdf')
+      expect(readFileSyncSync(join(iterDir, 'report.html'), 'utf8')).toContain('results/results_plot.pdf')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('auto-pwa batch-2/3 tools (trial fits + loop state machine)', () => {
@@ -2223,7 +2239,7 @@ Resonances:
     }
   })
 
-  it('iter_start 快照 fit.py 并从插件模板 seed 分析脚本库', async () => {
+  it('iter_start 快照 fit/plot 并从插件模板 seed 分析脚本库', async () => {
     const h = harnessCtx()
     const dir = mkdtempSync(join(tmpdir(), 'dsh-pwa-iter-scripts-'))
     try {
@@ -2243,14 +2259,22 @@ Resonances:
       expect(lstatSync(fitPath).isSymbolicLink()).toBe(false)
       expect(existsSync(join(dir, 'scripts', 'fit', 'aifit.py'))).toBe(true)
       const pins = JSON.parse(readFileSyncSync(join(out.iterDir, 'scripts.json'), 'utf8')) as {
-        scripts: { fit?: { id: string; source: string; mode: string; md5: string } }
+        scripts: {
+          fit?: { id: string; source: string; mode: string; md5: string }
+          plot?: { id: string; source: string }
+        }
       }
       expect(pins.scripts.fit?.id).toBe('fit/aifit')
       expect(pins.scripts.fit?.source).toBe('library')
       expect(pins.scripts.fit?.mode).toBe('snapshot')
+      expect(pins.scripts.plot?.id).toBe('plot/plot')
+      expect(pins.scripts.plot?.source).toBe('library')
       expect(out.changed.some((c) => c.includes('fit.py <- fit/aifit'))).toBe(true)
+      expect(out.changed.some((c) => c.includes('plot.py <- plot/plot'))).toBe(true)
       expect(existsSync(join(out.iterDir, 'pwa_optimizer.py'))).toBe(true)
       expect(existsSync(join(dir, 'scripts', 'lib', 'pwa_optimizer.py'))).toBe(true)
+      expect(existsSync(join(out.iterDir, 'plot.py'))).toBe(true)
+      expect(existsSync(join(dir, 'scripts', 'plot', 'plot.py'))).toBe(true)
       const tracked = execFileSync(
         'git',
         ['--git-dir', join(dir, '.pwa-git'), '--work-tree', dir, 'ls-files'],
@@ -2261,6 +2285,8 @@ Resonances:
       expect(tracked).toContain('scripts/fit/aifit.py')
       expect(tracked).toContain('iterations/iter-001/pwa_optimizer.py')
       expect(tracked).toContain('scripts/lib/pwa_optimizer.py')
+      expect(tracked).toContain('iterations/iter-001/plot.py')
+      expect(tracked).toContain('scripts/plot/plot.py')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

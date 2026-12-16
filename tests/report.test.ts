@@ -51,4 +51,10 @@ describe('report rendering', () => {
     const bad = renderReport({ ...record, deltaNll: 5.1 })
     expect(bad).toContain('delta bad')
   })
+
+  it('links the human-readable round PDF when present', () => {
+    const html = renderReport({ ...record, plotPdf: 'results/results_plot.pdf' })
+    expect(html).toContain('打开本轮拟合图（PDF）')
+    expect(html).toContain('href="results/results_plot.pdf"')
+  })
 })

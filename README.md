@@ -12,7 +12,8 @@ ctpwa 拟合包成 27 个 `auto_pwa_*` 工具，覆盖从起草 config 到迭代
   自带 `scripts/aifit.py` 模板（首次迭代 seed 到 `<分析目录>/scripts/fit/aifit.py` 可微调，每轮 `fit.py` 及其 helper 是快照），
   产出结构化 `results/fit.json` + `weight_best.root`。
 - **评估**：`auto_pwa_evaluate` / `auto_pwa_diagnose` 把 `weight_best.root` 变成 pull 分布、分波份额，以及
-  撞边界 / 简并 / Hessian 判据上的可行动假设。
+  撞边界 / 简并 / Hessian 判据上的可行动假设；evaluate 还会用本轮 `plot.py` 生成人读的
+  `results/results_plot.pdf`（默认模板来自 ctpwa 官方 `plot.py`）。
 - **迭代**：`auto_pwa_iter_start` / `auto_pwa_loop_next` / `auto_pwa_note` 维护每轮目录、迭代日记与本地 git 记录。
 - **经验库**：`auto_pwa_knowledge` / `auto_pwa_remember` 读写组内知识包；`run_fit` 提交前按当前状态
   （phase / 症状码 / 候选数）召回相关卡片，模型 reasoning 命中关键词时也会提示。随包提供 `data/kb`

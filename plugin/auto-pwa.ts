@@ -61,6 +61,7 @@ import {
   type ProvenanceInit,
 } from '../src/provenance.js'
 import { defaultFitRunnerConfig, withConfigArg } from '../src/fit-runner.js'
+import { runRoundPlot, type RoundPlotResult } from '../src/round-plot.js'
 import { jobScriptHint, resolveJobScript } from '../src/slurm-template.js'
 import { resolveFitTarget, type HostCapabilities } from '../src/fit-target.js'
 import { describeQueue, findIterationsRoot, readSlurmRegistryAt, recoverSlurmJob } from '../src/fit-runner-sbatch.js'
@@ -4046,6 +4047,8 @@ export function apply(ctx: Context) {
         verification: args.verification,
         notes: args.notes,
       }
+      const plotRel = 'results/results_plot.pdf'
+      if (existsSync(join(args.iterDir, plotRel))) record.plotPdf = plotRel
       // B1：把该目录的拟合记录（config md5 / 态清单 / 初值来源 / runs）一并写进日记，
       // 半年后能复现，也能判断两次拟合是否可比。
       const prov = readProvenance(args.iterDir)
@@ -5042,7 +5045,7 @@ export function apply(ctx: Context) {
   // ---------------------------------------------------------------------
   registerToolSafe(ctx, defineTool({
     name: 'auto_pwa_evaluate',
-    description: '把 weight_best.root 数值化：chi2/ndf、max|pull|、份额、勒让德矩。',
+    description: '把 weight_best.root 数值化（chi2/ndf、pull、份额、矩）并运行本轮 plot.py 出人读 PDF。',
     parameters: {
       rootPath: { type: 'string', required: true, description: 'weight_best.root 绝对路径' },
       outDir: { type: 'string', description: '评估输出目录（默认 root 同目录下的 evaluate/）' },
@@ -5110,6 +5113,8 @@ export function apply(ctx: Context) {
             },
           },
           pngFiles: { type: 'array', items: { type: 'string' } },
+          plotPdf: { type: 'string' },
+          plotError: { type: 'string' },
           error: { type: 'string' },
           spilled: spillOutputSchema,
         },
@@ -5127,6 +5132,8 @@ export function apply(ctx: Context) {
         }[]
         evaluateJsonPath: string
         pngFiles?: string[]
+        plotPdf?: string
+        plotError?: string
         spilled?: { locator: string; retrievalHint: string }
       }) => {
         if (!value.ok) return text(`评估失败: ${value.error ?? '未知错误'}`)
@@ -5185,6 +5192,8 @@ export function apply(ctx: Context) {
         }
         lines.push(`评估 JSON: ${value.evaluateJsonPath}`)
         if (value.pngFiles && value.pngFiles.length > 0) lines.push(`PNG 图: ${value.pngFiles.length} 张`)
+        if (value.plotPdf !== undefined) lines.push(`人读 PDF: ${value.plotPdf}`)
+        else if (value.plotError !== undefined) lines.push(`人读 PDF 未生成: ${value.plotError}`)
         if (value.spilled) lines.push(`（完整输出已 spill: ${value.spilled.locator} — ${value.spilled.retrievalHint}）`)
         return text(lines.join('\n'))
       },
@@ -5193,9 +5202,10 @@ export function apply(ctx: Context) {
       const script = bundledScriptPath('auto_pwa_evaluate.py')
       const outDir = args.outDir ?? `${dirname(args.rootPath)}/evaluate`
       const py = defaultFitRunnerConfig().python
+      const iterDir = dirname(dirname(args.rootPath))
       // config.yml（若有）传给 evaluate.py 做 Plot 段解析——新 expr 格式的
       // 分布目录名（obs0/...）需要它才知道"这是哪个中间态的什么分布"。
-      const configPath = join(dirname(dirname(args.rootPath)), 'config.yml')
+      const configPath = join(iterDir, 'config.yml')
       const argv = [script, args.rootPath, outDir]
       if (existsSync(configPath)) argv.push(configPath)
       const r = spawnSync(py, argv, {
@@ -5295,12 +5305,19 @@ export function apply(ctx: Context) {
         worst.push(item)
       }
       const pngs = existsSync(outDir) ? readdirSync(outDir).filter((f) => f.endsWith('.png')) : []
+      // Human-readable PDF from the round's plot.py snapshot. Only for the
+      // standard results/weight_best.root target: the official plot.py reads
+      // that fixed relative path (variants need an explicit plot run).
+      const standardWeight = resolve(args.rootPath) === resolve(join(iterDir, 'results', 'weight_best.root'))
+      const plot: RoundPlotResult = standardWeight ? runRoundPlot(iterDir, py) : {}
       const out = {
         ok: true,
         evaluateJsonPath: jsonPath,
         worst,
         distributions,
         pngFiles: pngs,
+        ...(plot.pdf !== undefined ? { plotPdf: plot.pdf } : {}),
+        ...(plot.error !== undefined ? { plotError: plot.error } : {}),
       }
       // The full numeric payload stays on disk (evaluate.json); when the
       // mapped summary itself grows large, spill it for on-demand reads.

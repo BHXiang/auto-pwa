@@ -5,10 +5,11 @@ import { join, resolve } from 'node:path'
 import { bundledAifitPath } from '../src/config.js'
 import { createTrialDir, startIteration } from '../src/iteration-log.js'
 import {
-  ensureFitLibrarySeed,
+  ensureScriptLibrarySeed,
   readScriptPins,
   scriptFileMd5,
 } from '../src/script-library.js'
+import { bundledPlotPath } from '../src/config.js'
 
 function makeAnalysis(): { root: string; iterationsRoot: string; initConfig: string } {
   const root = mkdtempSync(join(tmpdir(), 'dsh-pwa-scripts-'))
@@ -25,19 +26,25 @@ describe('analysis script library', () => {
     try {
       const lib = join(root, 'scripts', 'fit', 'aifit.py')
       const optimizer = join(root, 'scripts', 'lib', 'pwa_optimizer.py')
-      const first = ensureFitLibrarySeed(root)
+      const plot = join(root, 'scripts', 'plot', 'plot.py')
+      const first = ensureScriptLibrarySeed(root)
       expect(first.seeded).toBe(true)
       expect(existsSync(lib)).toBe(true)
+      expect(existsSync(plot)).toBe(true)
       expect(scriptFileMd5(lib)).toBe(scriptFileMd5(bundledAifitPath()))
+      expect(scriptFileMd5(plot)).toBe(scriptFileMd5(bundledPlotPath()))
       expect(existsSync(optimizer)).toBe(true)
       expect(first.messages.some((m) => m.includes('pwa_optimizer.py'))).toBe(true)
+      expect(first.messages.some((m) => m.includes('plot.py'))).toBe(true)
 
       writeFileSync(lib, '# tuned by the user\n')
       writeFileSync(optimizer, '# tuned optimizer\n')
-      const second = ensureFitLibrarySeed(root)
+      writeFileSync(plot, '# tuned plot\n')
+      const second = ensureScriptLibrarySeed(root)
       expect(second.seeded).toBe(false)
       expect(readFileSync(lib, 'utf8')).toBe('# tuned by the user\n')
       expect(readFileSync(optimizer, 'utf8')).toBe('# tuned optimizer\n')
+      expect(readFileSync(plot, 'utf8')).toBe('# tuned plot\n')
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
@@ -54,6 +61,8 @@ describe('analysis script library', () => {
       expect(readFileSync(fitPath, 'utf8')).toBe(readFileSync(bundledAifitPath(), 'utf8'))
       expect(existsSync(join(root, 'scripts', 'fit', 'aifit.py'))).toBe(true)
       expect(existsSync(join(root, 'scripts', 'lib', 'pwa_optimizer.py'))).toBe(true)
+      expect(existsSync(join(root, 'scripts', 'plot', 'plot.py'))).toBe(true)
+      expect(existsSync(join(r.iterDir, 'plot.py'))).toBe(true)
       const optimizerPath = join(r.iterDir, 'pwa_optimizer.py')
       expect(existsSync(optimizerPath)).toBe(true)
       expect(scriptFileMd5(optimizerPath)).toBe(
@@ -62,6 +71,9 @@ describe('analysis script library', () => {
 
       const pins = readScriptPins(r.iterDir)!
       const pin = pins.scripts.fit!
+      expect(pins.scripts.plot?.id).toBe('plot/plot')
+      expect(pins.scripts.plot?.source).toBe('library')
+      expect(readFileSync(join(r.iterDir, 'plot.py'), 'utf8')).toBe(readFileSync(bundledPlotPath(), 'utf8'))
       expect(pin.id).toBe('fit/aifit')
       expect(pin.source).toBe('library')
       expect(pin.mode).toBe('snapshot')
@@ -77,7 +89,9 @@ describe('analysis script library', () => {
 
       expect(r.changed.some((c) => c.startsWith('fit.py <- fit/aifit'))).toBe(true)
       expect(r.changed.some((c) => c.includes('pwa_optimizer.py'))).toBe(true)
+      expect(r.changed.some((c) => c.includes('plot.py <- plot/plot'))).toBe(true)
       expect(r.scriptFiles.some((f) => f.endsWith('fit.py'))).toBe(true)
+      expect(r.scriptFiles.some((f) => f.endsWith('plot.py'))).toBe(true)
       expect(r.scriptFiles.some((f) => f.endsWith('pwa_optimizer.py'))).toBe(true)
       expect(r.scriptFiles.some((f) => f.endsWith('scripts.json'))).toBe(true)
       expect(r.scriptFiles.some((f) => f.endsWith(join('scripts', 'fit', 'aifit.py')))).toBe(true)

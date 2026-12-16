@@ -64,6 +64,8 @@ export interface IterationRecord {
   nextPlan?: string
   /** Evidence references, e.g. evaluate.json path. */
   evidence?: string
+  /** Human-readable round figure (relative to the iteration dir). */
+  plotPdf?: string
   /** Token usage of this round (token-meter delta since the previous note). */
   tokens?: { input: number; output: number; cacheRead?: number; cacheWrite?: number }
   /** Hypothesis of THIS round (what the change should achieve, in physics
@@ -294,6 +296,11 @@ export function renderReport(record: IterationRecord): string {
     const t = record.tokens
     const cached = (t.cacheRead ?? 0) + (t.cacheWrite ?? 0)
     parts.push(`<dt>本轮 token</dt><dd>输入 ${t.input} + 输出 ${t.output}${cached > 0 ? `（缓存 ${cached}）` : ''}</dd>`)
+  }
+  if (record.plotPdf !== undefined) {
+    parts.push(
+      `<dt>本轮拟合图</dt><dd><a href="${escapeHtml(record.plotPdf)}">打开本轮拟合图（PDF）</a></dd>`,
+    )
   }
   parts.push('</dl>')
 

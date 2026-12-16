@@ -14,7 +14,7 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
-import { bundledAifitPath } from './config.js'
+import { bundledAifitPath, bundledPlotPath } from './config.js'
 
 export const SCRIPT_LIBRARY_DIRNAME = 'scripts'
 export const SCRIPT_PINS_FILENAME = 'scripts.json'
@@ -27,6 +27,7 @@ export const CANONICAL_SCRIPT_NAMES: Record<ScriptRole, string> = { fit: 'fit.py
 const DEFAULT_FIT_ID = 'fit/aifit'
 const DEFAULT_FIT_FILENAME = 'aifit.py'
 const DEFAULT_PLOT_ID = 'plot/plot'
+const DEFAULT_PLOT_FILENAME = 'plot.py'
 
 export interface ScriptTemplateOrigin {
   md5: string
@@ -124,17 +125,11 @@ export interface ResolveScriptOptions {
   /** Machine-level default (`PWA_FIT_SCRIPT` / `PWA_PLOT_SCRIPT`), used when no explicit/inherit. */
   envDefault?: string
   bundledPath?: string
-  /** Seed the fit library from the bundled template when it has no `.py`. */
-  seedFitLibrary?: boolean
 }
 
 export interface ResolveScriptResult {
   script?: ResolvedScript
   warnings: string[]
-  /** Absolute library files created by seeding. */
-  seededFiles: string[]
-  /** Human-readable seed notes for the caller's audit trail. */
-  messages: string[]
 }
 
 export interface IterationScriptRequest {
@@ -251,26 +246,31 @@ export function listLibraryCompanions(analysisRoot: string): LibraryCompanion[] 
 }
 
 /**
- * Seed the analysis fit library from the bundled template:
- *   scripts/fit/aifit.py        when there is no fit entry at all
+ * Seed the analysis script library from bundled templates:
+ *   scripts/fit/aifit.py         when there is no fit entry at all
+ *   scripts/plot/plot.py         when there is no plot entry at all (ctpwa official plot.py)
  *   scripts/lib/pwa_optimizer.py when that helper is missing (aifit imports it)
  * Never overwrites existing files: user edits stay untouched.
  */
-export function ensureFitLibrarySeed(analysisRoot: string, bundledPath = bundledAifitPath()): SeedResult {
+export function ensureScriptLibrarySeed(
+  analysisRoot: string,
+  bundledFitPath = bundledAifitPath(),
+  bundledPlotTemplatePath = bundledPlotPath(),
+): SeedResult {
   const files: string[] = []
   const messages: string[] = []
   const warnings: string[] = []
-  const bundledOk = existsSync(bundledPath) && isFile(bundledPath)
+  const bundledFitOk = existsSync(bundledFitPath) && isFile(bundledFitPath)
 
   if (listLibraryScripts(analysisRoot, 'fit').length === 0) {
-    if (!bundledOk) {
-      warnings.push(`插件自带 aifit.py 不存在，无法 seed 脚本库: ${bundledPath}`)
+    if (!bundledFitOk) {
+      warnings.push(`插件自带 aifit.py 不存在，无法 seed 脚本库: ${bundledFitPath}`)
     } else {
       const dir = join(scriptLibraryRoot(analysisRoot), 'fit')
       const target = join(dir, DEFAULT_FIT_FILENAME)
       try {
         mkdirSync(dir, { recursive: true })
-        copyFileSync(bundledPath, target)
+        copyFileSync(bundledFitPath, target)
         files.push(target)
         messages.push(
           `${SCRIPT_LIBRARY_DIRNAME}/fit/${DEFAULT_FIT_FILENAME} <- 插件模板（首次 seed，可自行微调）`,
@@ -281,7 +281,26 @@ export function ensureFitLibrarySeed(analysisRoot: string, bundledPath = bundled
     }
   }
 
-  const optimizerSource = join(dirname(bundledPath), 'pwa_optimizer.py')
+  if (listLibraryScripts(analysisRoot, 'plot').length === 0) {
+    if (!existsSync(bundledPlotTemplatePath) || !isFile(bundledPlotTemplatePath)) {
+      warnings.push(`插件自带 plot.py 不存在，无法 seed 脚本库: ${bundledPlotTemplatePath}`)
+    } else {
+      const dir = join(scriptLibraryRoot(analysisRoot), 'plot')
+      const target = join(dir, DEFAULT_PLOT_FILENAME)
+      try {
+        mkdirSync(dir, { recursive: true })
+        copyFileSync(bundledPlotTemplatePath, target)
+        files.push(target)
+        messages.push(
+          `${SCRIPT_LIBRARY_DIRNAME}/plot/${DEFAULT_PLOT_FILENAME} <- ctpwa 官方 plot.py 模板（人读 PDF，可自行微调）`,
+        )
+      } catch (e) {
+        warnings.push(`seed 脚本库失败（${(e as Error).message}）: ${target}`)
+      }
+    }
+  }
+
+  const optimizerSource = join(dirname(bundledFitPath), 'pwa_optimizer.py')
   const optimizerTarget = join(scriptLibraryRoot(analysisRoot), 'lib', 'pwa_optimizer.py')
   if (!existsSync(optimizerTarget)) {
     if (!existsSync(optimizerSource) || !isFile(optimizerSource)) {
@@ -564,23 +583,12 @@ export function resolveScriptChoice(options: ResolveScriptOptions): ResolveScrip
   const analysisRoot = resolve(options.analysisRoot)
   const bundledPath = role === 'fit' ? (options.bundledPath ?? bundledAifitPath()) : options.bundledPath
   const warnings: string[] = []
-  const seededFiles: string[] = []
-  const messages: string[] = []
-
-  if (role === 'fit' && options.seedFitLibrary !== false) {
-    const seed = ensureFitLibrarySeed(analysisRoot, bundledPath)
-    warnings.push(...seed.warnings)
-    seededFiles.push(...seed.files)
-    messages.push(...seed.messages)
-  }
 
   const explicit = cleanSpec(options.explicit)
   if (explicit !== undefined) {
     return {
       script: resolveExplicitScript(analysisRoot, role, explicit, bundledPath),
       warnings,
-      seededFiles,
-      messages,
     }
   }
 
@@ -588,7 +596,7 @@ export function resolveScriptChoice(options: ResolveScriptOptions): ResolveScrip
     const inherited = resolveInheritedScript(analysisRoot, role, resolve(options.baseIterDir), bundledPath)
     warnings.push(...inherited.warnings)
     if (inherited.script !== undefined) {
-      return { script: inherited.script, warnings, seededFiles, messages }
+      return { script: inherited.script, warnings }
     }
   }
 
@@ -601,8 +609,6 @@ export function resolveScriptChoice(options: ResolveScriptOptions): ResolveScrip
     return {
       script: resolvedFrom(role, envPath, classifyPath(analysisRoot, role, envPath, bundledPath), bundledPath),
       warnings,
-      seededFiles,
-      messages,
     }
   }
 
@@ -613,8 +619,6 @@ export function resolveScriptChoice(options: ResolveScriptOptions): ResolveScrip
       return {
         script: resolvedFrom(role, pick.path, classifyPath(analysisRoot, role, pick.path, bundledPath), bundledPath),
         warnings,
-        seededFiles,
-        messages,
       }
     }
     if (bundledPath !== undefined && existsSync(bundledPath) && isFile(bundledPath)) {
@@ -626,8 +630,6 @@ export function resolveScriptChoice(options: ResolveScriptOptions): ResolveScrip
           bundledPath,
         ),
         warnings,
-        seededFiles,
-        messages,
       }
     }
     throw new Error(
@@ -640,11 +642,9 @@ export function resolveScriptChoice(options: ResolveScriptOptions): ResolveScrip
     return {
       script: resolvedFrom(role, plotPick.path, classifyPath(analysisRoot, role, plotPick.path, bundledPath), bundledPath),
       warnings,
-      seededFiles,
-      messages,
     }
   }
-  return { warnings, seededFiles, messages }
+  return { warnings }
 }
 
 /** Resolve fit/plot for a new iteration or trial directory. */
@@ -653,6 +653,7 @@ export function resolveIterationScripts(options: IterationScriptRequest): Iterat
   const analysisRoot = analysisRootFromIterationsRoot(iterationsRoot)
   const baseDir = dirname(resolve(options.baseConfigPath))
   const baseIterDir = isIterationDirName(baseDir) ? baseDir : undefined
+  const seed = ensureScriptLibrarySeed(analysisRoot)
   const fit = resolveScriptChoice({
     role: 'fit',
     analysisRoot,
@@ -722,9 +723,9 @@ export function resolveIterationScripts(options: IterationScriptRequest): Iterat
     ...(fit.script !== undefined ? { fit: fit.script } : {}),
     ...(plot.script !== undefined ? { plot: plot.script } : {}),
     companions,
-    warnings: [...fit.warnings, ...plot.warnings, ...companionWarnings],
-    seededFiles: [...fit.seededFiles, ...plot.seededFiles],
-    messages: [...fit.messages, ...plot.messages],
+    warnings: [...seed.warnings, ...fit.warnings, ...plot.warnings, ...companionWarnings],
+    seededFiles: seed.files,
+    messages: seed.messages,
   }
 }
 
