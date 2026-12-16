@@ -1,15 +1,24 @@
 # Publish auto-pwa to npmjs.org on version tags.
 #
 # 触发方式:
-#   git tag v0.2.0 && git push origin v0.2.0
+#   git tag vX.Y.Z && git push origin vX.Y.Z
 #   （或用 npm version patch/minor/major —— 自动改版本 + commit + 打 tag）
 #   也可在 Actions 页面手动 Run workflow。
 #
-# 需要 GitHub secret: NPM_TOKEN（npmjs.com → Access Tokens → Automation token）
+# 发布方式: npm Trusted Publishing (OIDC)，不再使用 NPM_TOKEN。
+# 一次性配置（npmjs.com → auto-pwa → Settings → Trusted publishing）:
+#   Provider: GitHub Actions
+#   Organization/user: BHXiang
+#   Repository: auto-pwa
+#   Workflow filename: publish-npm.yml
+#   Environment: 留空（workflow 里没有 environment）
+#   Allowed actions: 必须勾选 npm publish（只勾 stage publish 不会直接发布）
+# 要求 npm >= 11.5.1；本 workflow 用 Node 24 并显式升级 npm。
+# 注意: 不要给 setup-node 设 registry-url，也不要配置 authToken，否则会遮蔽 OIDC。
 #
 # 产物: 无编译的纯 TS/JS 包（files 白名单控制内容），平台无关；
 #       @deepseek-ai/* 为 peerDependencies 由 DSH 提供。
-#       --provenance 让 npmjs 显示构建来源（需要 OIDC，GitHub Actions 自动）。
+#       Trusted Publishing 会自动生成 provenance（显式 --provenance 也不影响）。
 
 name: publish-npm
 
@@ -23,14 +32,21 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write  # npm publish --provenance 需要 OIDC id-token
+      id-token: write  # Trusted Publishing 需要 OIDC id-token
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          registry-url: https://registry.npmjs.org
+          node-version: 24
+
+      - name: Upgrade npm for Trusted Publishing
+        run: npm install -g npm@^11.15.0
+
+      - name: Show Node/npm versions
+        run: |
+          node --version
+          npm --version
 
       - name: Install dependencies
         run: npm ci
@@ -49,5 +65,3 @@ jobs:
 
       - name: Publish to npmjs
         run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
